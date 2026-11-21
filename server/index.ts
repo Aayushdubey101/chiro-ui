@@ -18,37 +18,53 @@ const isProduction = process.env.NODE_ENV === "production";
 app.disable("x-powered-by");
 
 // Same-origin reverse proxy to the self-hosted n8n (started with N8N_PATH=/n8n/). Same origin is what lets n8n's
-// X-Frame-Options: SAMEORIGIN allow the editor inside Chiro. n8n serves from / and only bakes /n8n/ into its HTML, so the prefix is stripped. n8n keeps its own login; nothing is injected here.
+// X-Frame-Options: SAMEORIGIN allow the editor inside Chiro. n8n serves from / and only bakes /n8n/ into its HTML, so the prefix is stripped.
 const n8nUpstream = new URL(process.env.N8N_UPSTREAM ?? "http://127.0.0.1:5678");
 const n8nPrefix = "/n8n";
-// n8n is single-tenant: its editor shows every workflow and credential on the instance, so only CHIRO administrators may open it.
-// Users manage their own workflows through CHIRO's ownership-checked API instead. Positive answers are cached briefly per cookie.
-const adminCache = new Map<string, number>();
-async function isAdminSession(cookie: string | undefined): Promise<boolean> {
-  if (!cookie?.includes("chiro_session=")) return false;
-  const hit = adminCache.get(cookie);
-  if (hit && hit > Date.now()) return true;
+// n8n runs unmodified. The backend gives every CHIRO user a private n8n account (members only see their own project; CHIRO
+// administrators get the n8n owner) and hands out its session token, which is injected here as n8n's auth cookie. The
+// browser never holds n8n credentials and nobody sees an n8n login page. Tokens are cached briefly per CHIRO cookie.
+type EditorSession = { token: string } | { status: number; error: string };
+const editorSessions = new Map<string, { token: string; until: number }>();
+async function n8nEditorSession(cookie: string | undefined): Promise<EditorSession> {
+  if (!cookie?.includes("chiro_session=")) return { status: 401, error: "Sign in to CHIRO to use automations." };
+  const hit = editorSessions.get(cookie);
+  if (hit && hit.until > Date.now()) return { token: hit.token };
   try {
-    const account = await fetch(`${apiBase}/auth/account`, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(3000) });
-    if (!account.ok || ((await account.json()) as { role?: string }).role !== "admin") return false;
-    adminCache.set(cookie, Date.now() + 30_000);
-    return true;
+    // The first call creates the user's n8n account, which takes a few seconds.
+    const r = await fetch(`${apiBase}/integrations/n8n/editor-session`, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(30_000) });
+    const body = (await r.json().catch(() => ({}))) as { token?: string; detail?: { message?: string } };
+    if (!r.ok || !body.token) return { status: r.status === 401 ? 401 : 502, error: body.detail?.message ?? "The automation editor is unavailable right now." };
+    if (editorSessions.size > 1000) editorSessions.clear(); // ponytail: crude bound; an LRU if many sessions are live at once
+    editorSessions.set(cookie, { token: body.token, until: Date.now() + 5 * 60_000 });
+    return { token: body.token };
   } catch {
-    return false;
+    return { status: 502, error: "The automation editor is unavailable right now." };
   }
 }
-// CHIRO's own session cookies must never reach n8n.
-const withoutChiroCookies = (cookie: string | undefined) => (cookie ?? "").split(/;\s*/).filter((c) => c && !/^chiro_(session|csrf)=/.test(c)).join("; ");
-app.use(n8nPrefix, async (req, res, next) => {
-  if (await isAdminSession(req.headers.cookie)) { next(); return; }
-  res.status(403).type("text/plain").send("The n8n editor is available to CHIRO administrators only. Manage your workflows from the Automations page.");
-});
-app.use(n8nPrefix, (req, res) => {
+// CHIRO's own cookies never reach n8n, and any n8n-auth the browser sends is replaced by the caller's own.
+const n8nCookies = (cookie: string | undefined, token: string) =>
+  [...(cookie ?? "").split(/;s*/).filter((c) => c && !/^(chiro_(session|csrf)|n8n-auth)=/.test(c)), `n8n-auth=${token}`].join("; ");
+// The n8n account is managed by CHIRO: signing in/out or changing its email, password or MFA from the editor would break it.
+function n8nAccountChange(method: string, url: string): boolean {
+  const p = url.split("?")[0];
+  return method !== "GET" && (p === "/rest/login" || p === "/rest/me" || p.startsWith("/rest/me/password") || p.startsWith("/rest/mfa"));
+}
+app.use(n8nPrefix, async (req, res) => {
+  const session = await n8nEditorSession(req.headers.cookie);
+  if (!("token" in session)) { res.status(session.status).type("text/plain").send(session.error); return; }
+  if (req.url.split("?")[0] === "/rest/logout") { res.json({ data: { loggedOut: true } }); return; }
+  if (n8nAccountChange(req.method, req.url)) { res.status(403).json({ message: "This account is managed by CHIRO." }); return; }
   const upstream = http.request({
     host: n8nUpstream.hostname, port: n8nUpstream.port, method: req.method, path: req.url,
-    headers: { ...req.headers, cookie: withoutChiroCookies(req.headers.cookie), "x-forwarded-host": req.headers.host ?? "", "x-forwarded-proto": "http" },
-  }, (up) => { res.writeHead(up.statusCode ?? 502, up.headers); up.pipe(res); });
-  upstream.on("error", () => { if (!res.headersSent) res.status(502).type("text/plain").send("n8n is not reachable. Start it with scripts/_n8n_start.ps1."); else res.destroy(); });
+    headers: { ...req.headers, cookie: n8nCookies(req.headers.cookie, session.token), "x-forwarded-host": req.headers.host ?? "", "x-forwarded-proto": "http" },
+  }, (up) => {
+    // n8n refreshes its auth cookie now and then; the browser must never receive it.
+    const setCookie = up.headers["set-cookie"]?.filter((c) => !c.startsWith("n8n-auth="));
+    res.writeHead(up.statusCode ?? 502, { ...up.headers, "set-cookie": setCookie ?? [] });
+    up.pipe(res);
+  });
+  upstream.on("error", () => { if (!res.headersSent) res.status(502).type("text/plain").send("n8n is not reachable. It starts together with the CHIRO backend."); else res.destroy(); });
   req.pipe(upstream);
 });
 app.use(express.json({ limit: "256kb" }));
@@ -264,6 +280,8 @@ app.put("/api/workspace/file", (req, res, next) => void proxyRequest(req, res, n
 app.delete("/api/workspace/file", (req, res, next) => void proxyRequest(req, res, next, "/workspace/file", "DELETE"));
 app.post("/api/workspace/dir", (req, res, next) => void proxyRequest(req, res, next, "/workspace/dir", "POST"));
 app.get("/api/system/health", (req, res, next) => void proxyRequest(req, res, next, "/system/health", "GET"));
+app.get("/api/system/health/checks", (req, res, next) => void proxyRequest(req, res, next, "/system/health/checks", "GET"));
+app.get("/api/system/health/check/:id", (req, res, next) => void proxyRequest(req, res, next, `/system/health/check/${encodeURIComponent(req.params.id)}`, "GET"));
 app.get("/api/integrations/n8n/status", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/status", "GET"));
 app.get("/api/integrations/n8n/workflows", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/workflows", "GET"));
 app.get("/api/integrations/n8n/audit", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/audit", "GET"));
@@ -303,11 +321,11 @@ const server = app.listen(port, host, () => {
 server.on("upgrade", (req, socket, head) => {
   if (!req.url?.startsWith(`${n8nPrefix}/`)) return;
   socket.on("error", () => socket.destroy());
-  void isAdminSession(req.headers.cookie).then((allowed) => {
-    if (!allowed) { socket.destroy(); return; }
+  void n8nEditorSession(req.headers.cookie).then((session) => {
+    if (!("token" in session)) { socket.destroy(); return; }
     const upstream = net.connect(Number(n8nUpstream.port), n8nUpstream.hostname, () => {
       const upstreamPath = req.url!.slice(n8nPrefix.length);
-      const lines = Object.entries({ ...req.headers, cookie: withoutChiroCookies(req.headers.cookie) }).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`);
+      const lines = Object.entries({ ...req.headers, cookie: n8nCookies(req.headers.cookie, session.token) }).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`);
       upstream.write([`${req.method} ${upstreamPath} HTTP/1.1`, ...lines, "", ""].join("\r\n"));
       upstream.write(head);
       socket.pipe(upstream).pipe(socket);

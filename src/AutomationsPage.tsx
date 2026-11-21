@@ -5,7 +5,6 @@ import {
   deleteN8nWorkflow, loadN8nRecentExecutions, loadN8nWorkflows, setN8nWorkflowActive,
   type N8nExecution, type N8nStatus, type N8nWorkflowList, type N8nWorkflowSummary,
 } from "./api";
-import { useAuth } from "@/auth/AuthContext";
 import { useProject } from "./App";
 import { ErrorDetail } from "./RunPanels";
 import { N8nStatusPanel } from "./SystemPanels";
@@ -45,14 +44,11 @@ function ExecutionList({ rows, names, selected, onSelect }: { rows: N8nExecution
   </button>)}</div>;
 }
 
-/** The real n8n UI, served same-origin through the Chiro server's /n8n proxy (n8n keeps its own login). */
+/** The real n8n UI, served same-origin through the Chiro server's /n8n proxy, signed in to the user's own private n8n account. */
 const N8N_BASE = "/n8n";
 function N8nFrame({ path, title }: { path: string; title: string }) {
   const [loaded, setLoaded] = useState(false);
-  const { user } = useAuth();
   useEffect(() => setLoaded(false), [path]);
-  // n8n is a single shared instance: its raw editor shows every user's workflows, so the server only serves it to administrators.
-  if (user?.role !== "admin") return <section className="workspace-module-card"><Empty icon={<Info size={20} />} title="The n8n editor is for administrators" body="Create and manage your own workflows from the Builder and Overview tabs. Your workflows are private to your account." /></section>;
   return <div className="n8n-frame-wrap">
     {!loaded && <div className="loading-panel"><LoaderCircle className="spin" size={18} /> Loading n8n…</div>}
     <iframe key={path} title={title} src={`${N8N_BASE}${path}`} onLoad={() => setLoaded(true)} data-testid="n8n-frame"
@@ -61,8 +57,6 @@ function N8nFrame({ path, title }: { path: string; title: string }) {
 }
 
 function WorkflowsView({ list, error, loading, reload, onOpen, onDelete }: { list: N8nWorkflowList | null; error: unknown; loading: boolean; reload: () => void; onOpen: (id: string) => void; onDelete: (wf: N8nWorkflowSummary) => void }) {
-  const { user } = useAuth();
-  const isAdmin = user?.role === "admin";
   if (error !== null) return <ErrorDetail error={error} onRetry={reload} />;
   if (loading && !list) return <div className="loading-panel"><LoaderCircle className="spin" size={20} /> Loading workflows from n8n…</div>;
   if (!list) return null;
@@ -73,7 +67,7 @@ function WorkflowsView({ list, error, loading, reload, onOpen, onDelete }: { lis
     <div className="wf-meta"><span className="status-chip tone-note"><Zap size={14} /> {wf.trigger}</span><small>{wf.node_count} nodes</small></div>
     <div className="wf-last"><small>Last execution</small><div><ExecutionChip execution={wf.last_execution} /> <small>{wf.last_execution ? `${ago(wf.last_execution.started_at)}${wf.last_execution.duration_ms !== null ? ` · ${took(wf.last_execution.duration_ms)}` : ""}` : ""}</small></div></div>
     <div className="item-actions">
-      {isAdmin && <button className="primary-button" onClick={() => onOpen(wf.id)}>Open in editor</button>}
+      <button className="primary-button" onClick={() => onOpen(wf.id)}>Open in editor</button>
       {wf.owned && <button className="secondary-button" onClick={() => onDelete(wf)}>Delete</button>}
     </div>
   </article>)}</div>;
@@ -93,7 +87,6 @@ export function AutomationsPage({ demoMode = false }: { demoMode?: boolean }) {
   const [selectedExec, setSelectedExec] = useState<N8nExecution | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState<unknown>(null);
-  const isAdmin = useAuth().user?.role === "admin";
 
   const loadList = useCallback(() => {
     if (demoMode) return;
@@ -137,7 +130,7 @@ export function AutomationsPage({ demoMode = false }: { demoMode?: boolean }) {
     </div>
     {demoMode ? <Empty icon={<Info size={20} />} title="DEMO DATA mode" body="Workflows and executions need the backend. Start FastAPI and run with CHIRO_DEMO_MODE unset." />
       : n8n !== null && !n8n.reachable ? <section className="workspace-module-card"><Empty icon={<Workflow size={20} />} title="n8n is not running" body="Start n8n and press Refresh to see workflows and executions. Saved Chiro automations keep working without it." /></section>
-      : tab === "overview" || (tab === "workflows" && !isAdmin) ? <WorkflowsView list={list} error={listError} loading={loading} reload={loadList} onOpen={(id) => go({ tab: "workflows", workflow: id })} onDelete={(wf) => void removeWorkflow(wf)} />
+      : tab === "overview" ? <WorkflowsView list={list} error={listError} loading={loading} reload={loadList} onOpen={(id) => go({ tab: "workflows", workflow: id })} onDelete={(wf) => void removeWorkflow(wf)} />
       : tab === "workflows" ? <>
         <div className="n8n-toolbar"><button className="secondary-button" onClick={() => go({ tab: "workflows", workflow: null })}><Workflow size={15} /> All workflows</button><button className="primary-button" onClick={() => go({ tab: "workflows", workflow: "new" })}><Plus size={15} /> New workflow</button></div>
         <N8nFrame path={workflowId ? `/workflow/${encodeURIComponent(workflowId)}` : "/home/workflows"} title="n8n workflows" /></>

@@ -79,7 +79,7 @@ export function AutomationBuilder({ demoMode, onOpen, onDeployed }: { demoMode: 
       {turns.length === 0 ? <div className="ab-welcome">
         <span className="module-empty-icon"><Workflow size={22} /></span>
         <h2>What should be automated?</h2>
-        <p>Describe it in plain words. The agent writes the n8n workflow, you deploy it, then finish setup (API keys, credentials) inside n8n.</p>
+        <p>Describe it in plain words. The agent writes the n8n workflow, you deploy it, then finish setup (API keys, credentials) in the Workflows tab.</p>
         <div className="ab-ideas">{IDEAS.map((idea) => <button key={idea} type="button" className="secondary-button" onClick={() => setInput(idea)}>{idea}</button>)}</div>
       </div> : turns.map((turn) => <div className={`ab-turn ${turn.role}`} key={turn.id}>
         {turn.role === "user" ? <div className="ab-bubble">{turn.text}</div> : <div className="ab-reply">
@@ -92,7 +92,7 @@ export function AutomationBuilder({ demoMode, onOpen, onDeployed }: { demoMode: 
               <strong>{turn.draft.name}</strong>
               <div className="ab-nodes">{turn.draft.nodes.map((n) => <span className="status-chip tone-note" key={n.id}>{n.name}</span>)}</div>
               <details><summary>View JSON</summary><pre>{JSON.stringify({ name: turn.draft.name, nodes: turn.draft.nodes, connections: turn.draft.connections }, null, 2)}</pre></details>
-              {turn.deployed ? <div className="ab-done"><span>Deployed to n8n (inactive). Add credentials there, then activate it from Executions.</span>
+              {turn.deployed ? <div className="ab-done"><span>Deployed (inactive). Open it to add credentials, then activate it from Executions.</span>
                 <button type="button" className="primary-button" onClick={() => onOpen(turn.deployed!.id)}>Open in n8n</button></div>
                 : <button type="button" className="primary-button" disabled={turn.deploying} onClick={() => void deploy(turn)}>{turn.deploying ? <LoaderCircle size={15} className="spin" /> : <Rocket size={15} />} Deploy to n8n</button>}
               {turn.deployError && <p className="ab-problem" role="alert">{turn.deployError}</p>}
