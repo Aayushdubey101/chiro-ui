@@ -26,7 +26,7 @@
 html, body, #root { margin: 0; min-height: 100%; width: 100%; }
 body { min-width: 320px; background: var(--canvas); }
 button, input, textarea, select { font: inherit; }
-button { color: inherit; }
+button:not([data-slot="button"]) { color: inherit; } /* shadcn Buttons keep their own text colour (unlayered CSS beats Tailwind layers) */
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #7ad6c9; outline-offset: 2px; }
 a { color: inherit; text-decoration: none; }
 
@@ -1436,3 +1436,64 @@ a.artifact:hover { border-color: #b8d9d1; background: #f1faf7; }
 @media (max-width: 760px) { .mcp-json-editor { min-height: 240px; font-size: 13px; } .mcp-json-card > :not(.workspace-module-head) { margin-left: 12px; margin-right: 12px; } }
 .wf-card-head { flex-wrap: wrap; row-gap: 6px; }
 .wf-card-head > strong { overflow-wrap: normal; word-break: normal; }
+
+/* ===== UX remediation (appended last so it wins over earlier equal-specificity rules) ===== */
+
+/* Sidebar: header and footer stay fixed, only the nav scrolls (inside the sidebar, never the page), with a visible thin scrollbar */
+.sidebar { overflow: hidden; }
+.brand-row, .new-task-button, .sidebar-bottom { flex: 0 0 auto; }
+.side-nav { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; padding-right: 2px; }
+.side-nav::-webkit-scrollbar { display: block; width: 6px; }
+.side-nav::-webkit-scrollbar-thumb { border-radius: 6px; background: #ffffff2e; }
+.sidebar-bottom { padding-top: 8px; border-top: 1px solid #ffffff12; }
+.nav-link.active { font-weight: 650; background: #ffffff1c; box-shadow: inset 3px 0 0 #44c5b0; }
+.nav-link:focus-visible { outline-offset: -2px; }
+@media (max-height: 1080px) {
+  .brand-row { margin-bottom: 14px; }
+  .new-task-button { margin-bottom: 12px; height: 38px; }
+  .nav-link { min-height: 34px; }
+  .nav-label-spaced { margin-top: 13px; }
+  .nav-label { margin-bottom: 5px; }
+  .side-nav { gap: 2px; }
+}
+.connection-card.is-degraded .connection-dot { background: #e8ad5a; box-shadow: 0 0 0 3px #e8ad5a24; }
+.connection-card.is-disconnected .connection-dot { background: #e0746b; box-shadow: 0 0 0 3px #e0746b24; }
+.connection-card.is-checking .connection-dot { background: #8a98a3; animation: pulse-dot 1.2s ease-in-out infinite; }
+@keyframes pulse-dot { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .connection-card.is-checking .connection-dot { animation: none; } }
+
+/* Header status: a checking state that is visibly distinct from connected */
+.status-off .status-dot { background: #9ba5b0; animation: pulse-dot 1.2s ease-in-out infinite; }
+
+/* System health skeleton */
+.health-skeleton { display: grid; gap: 12px; }
+.health-skeleton-group { display: grid; gap: 9px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.skeleton-line { height: 12px; border-radius: 6px; background: linear-gradient(90deg, #eef2f4 25%, #e2e9ec 50%, #eef2f4 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.3s linear infinite; }
+.skeleton-title { width: 34%; height: 14px; }
+.skeleton-short { width: 58%; }
+@keyframes skeleton-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-line { animation: none; } }
+
+/* Composer (Chat and Computer): controls share the row evenly instead of wrapping one by one */
+.composer { width: min(860px, 100%); }
+.composer-hint { width: min(860px, 100%); }
+.composer-options { display: grid; flex: 1 1 380px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.composer-options > * { min-width: 0; }
+.composer-options .policy-control { display: flex; align-items: center; gap: 6px; width: 100%; }
+.composer-options .policy-select { flex: 1 1 auto; max-width: none; min-width: 0; }
+.composer-actions { align-self: flex-end; }
+@media (max-width: 560px) {
+  .composer { padding: 10px 12px 10px; }
+  .composer textarea { min-height: 40px; max-height: 120px; font-size: 15px; }
+  .composer-bar { gap: 8px; margin-top: 8px; }
+  .composer-options { flex-basis: 100%; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .composer-options > :first-child { grid-column: 1 / -1; }
+  .composer-options .policy-control { height: 36px; padding-left: 8px; }
+  .composer-actions { width: 100%; justify-content: flex-end; }
+}
+@media (max-width: 560px) {
+  .page-heading { flex-wrap: wrap; gap: 10px; }
+  .heading-actions { flex-wrap: wrap; max-width: 100%; }
+}
+.tab-bar { max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+.tab-bar > button { flex: 0 0 auto; }

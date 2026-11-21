@@ -4,6 +4,8 @@ export type JsonRecord = Record<string, unknown>;
 export interface HealthStatus {
   connected: boolean;
   demoMode: boolean;
+  /** True until the first backend probe has answered, so the UI can say "Checking" exactly once. */
+  pending?: boolean;
   message?: string;
   checkedAt?: string;
 }

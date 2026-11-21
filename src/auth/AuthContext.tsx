@@ -12,6 +12,10 @@ interface AuthState {
   user: AccountUser | null;
   /** True until the first account check finishes, so protected routes never flash. */
   loading: boolean;
+  /** Set when the account service could not be reached or answered with a server error (not when simply signed out). */
+  error: string | null;
+  /** Re-run the account check after a timeout or server error. */
+  retry: () => void;
   login: (email: string, password: string) => Promise<void>;
   signup: (fullName: string, email: string, password: string, confirm: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -45,28 +49,47 @@ export async function submitAuth(path: string, body: unknown): Promise<void> {
 }
 
 /** The signed-in account. Only a real server session counts; the legacy dev identity is not an account. */
-async function fetchAccount(): Promise<AccountUser | null> {
+const ACCOUNT_TIMEOUT_MS = 8000;
+
+type AccountCheck = { user: AccountUser | null; error: string | null };
+
+/** 401 = signed out (not an error). Timeouts, network failures and 5xx are reported so the UI can offer a retry. */
+async function checkAccount(): Promise<AccountCheck> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), ACCOUNT_TIMEOUT_MS);
   try {
-    const response = await fetch("/api/auth/account");
-    return response.ok ? ((await response.json()) as AccountUser) : null;
-  } catch {
-    return null;
+    const response = await fetch("/api/auth/account", { signal: controller.signal });
+    if (response.ok) return { user: (await response.json()) as AccountUser, error: null };
+    if (response.status >= 500) return { user: null, error: "The account service is unavailable. Check that the backend and its database are running, then retry." };
+    return { user: null, error: null };
+  } catch (e) {
+    const timedOut = e instanceof DOMException && e.name === "AbortError";
+    return { user: null, error: timedOut ? "The account service did not respond in time. Retry in a moment." : "Could not reach the server. Check your connection and retry." };
+  } finally {
+    window.clearTimeout(timer);
   }
+}
+
+async function fetchAccount(): Promise<AccountUser | null> {
+  return (await checkAccount()).user;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AccountUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => { setError(null); setLoading(true); setAttempt((n) => n + 1); }, []);
 
   useEffect(() => {
     let alive = true;
-    void fetchAccount().then((account) => {
-      if (alive) { setUser(account); setLoading(false); }
+    void checkAccount().then((result) => {
+      if (alive) { setUser(result.user); setError(result.error); setLoading(false); }
     });
     const expired = () => setUser(null);
     window.addEventListener("chiro:session-expired", expired);
     return () => { alive = false; window.removeEventListener("chiro:session-expired", expired); };
-  }, []);
+  }, [attempt]);
 
   const establish = useCallback(async () => {
     const account = await fetchAccount();
@@ -77,6 +100,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(() => ({
     user,
     loading,
+    error,
+    retry,
     login: async (email, password) => { await submitAuth("login", { email, password }); await establish(); },
     signup: async (fullName, email, password, confirm) => {
       await submitAuth("signup", { full_name: fullName, email, password, password_confirm: confirm });
@@ -88,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.sessionStorage.clear();
       window.location.assign("/login");
     },
-  }), [user, loading, establish]);
+  }), [user, loading, error, retry, establish]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
