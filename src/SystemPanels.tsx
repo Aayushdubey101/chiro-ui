@@ -1,40 +1,87 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, CheckCircle2, ChevronRight, CircleX, File as FileIcon, Folder, FolderPlus, HeartPulse, LoaderCircle, MinusCircle, Plus, RefreshCw, Save, Trash2, TriangleAlert } from "lucide-react";
-import { ApiError, loadN8nStatus, loadSystemHealth, wsDelete, wsList, wsMkdir, wsRead, wsWrite, type HealthItem, type N8nStatus, type SystemHealth, type WsListing } from "./api";
-import { useProject } from "./App";
+import { ApiError, loadN8nStatus, loadSystemHealthProgressive, wsDelete, wsList, wsMkdir, wsRead, wsWrite, type HealthItem, type N8nStatus, type SystemHealth, type WsListing } from "./api";
+import { useBackend, useProject } from "./App";
 import { ErrorDetail } from "./RunPanels";
 import { WorkspaceExplorer } from "./WorkspaceExplorer";
-import type { ProviderPolicy } from "./types";
+import type { HealthStatus, ProviderPolicy } from "./types";
 
 const ICON = { ok: <CheckCircle2 size={16} className="status-ok" />, warn: <TriangleAlert size={16} className="status-warn" />, error: <CircleX size={16} className="status-bad" />, off: <MinusCircle size={16} /> };
 
+/** One shared health report for the whole UI: a single in-flight request, one cached result, one source of truth. Before this,
+ *  every consumer (header chip, starter prompts, browser panel, health page) fired its own slow request and showed "Checking". */
+const HEALTH_TIMEOUT_MS = 30000;
+interface HealthSnapshot { health: SystemHealth | null; partial: HealthItem[]; error: unknown; loading: boolean; checkedAt: number }
+let healthSnapshot: HealthSnapshot = { health: null, partial: [], error: null, loading: false, checkedAt: 0 };
+let healthInflight: Promise<void> | null = null;
+const healthListeners = new Set<() => void>();
+const emitHealth = () => healthListeners.forEach((listener) => listener());
+
+function refreshSystemHealth(): Promise<void> {
+  if (healthInflight) return healthInflight;
+  healthSnapshot = { ...healthSnapshot, partial: [], loading: true };
+  emitHealth();
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+  healthInflight = loadSystemHealthProgressive((item) => { healthSnapshot = { ...healthSnapshot, partial: [...healthSnapshot.partial.filter((p) => p.id !== item.id), item] }; emitHealth(); }, controller.signal)
+    .then((health) => { healthSnapshot = { health, partial: [], error: null, loading: false, checkedAt: Date.now() }; })
+    .catch((cause: unknown) => {
+      const timedOut = cause instanceof DOMException && cause.name === "AbortError";
+      // keep the last good report visible (stale) instead of blanking the page
+      healthSnapshot = { ...healthSnapshot, error: timedOut ? new Error("The health report took too long to answer.") : cause, loading: false, partial: [] };
+    })
+    .finally(() => { window.clearTimeout(timer); healthInflight = null; emitHealth(); });
+  return healthInflight;
+}
+
 export function useSystemHealth(intervalMs = 60000) {
-  const [health, setHealth] = useState<SystemHealth | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(true);
-  const refresh = useCallback(() => {
-    setLoading(true);
-    void loadSystemHealth().then((h) => { setHealth(h); setError(null); }).catch(setError).finally(() => setLoading(false));
-  }, []);
-  useEffect(() => { refresh(); const timer = window.setInterval(refresh, intervalMs); return () => window.clearInterval(timer); }, [refresh, intervalMs]);
-  return { health, error, loading, refresh };
+  const [snapshot, setSnapshot] = useState(healthSnapshot);
+  const refresh = useCallback(() => { void refreshSystemHealth(); }, []);
+  useEffect(() => {
+    const listener = () => setSnapshot(healthSnapshot);
+    healthListeners.add(listener);
+    listener();
+    if (!healthSnapshot.health || Date.now() - healthSnapshot.checkedAt > intervalMs) refresh();
+    const timer = window.setInterval(refresh, intervalMs);
+    return () => { healthListeners.delete(listener); window.clearInterval(timer); };
+  }, [refresh, intervalMs]);
+  return { health: snapshot.health, partial: snapshot.partial, error: snapshot.error, loading: snapshot.loading, refresh, checkedAt: snapshot.checkedAt };
+}
+
+export type BackendLevel = "connected" | "degraded" | "disconnected" | "checking";
+export interface BackendStatus { level: BackendLevel; label: string; detail: string }
+
+/** The single definition of "is the backend OK", shared by the header, the sidebar card and the System health page. */
+export function describeBackend(api: HealthStatus, system: SystemHealth | null, systemError: unknown): BackendStatus {
+  if (api.pending) return { level: "checking", label: "Checking", detail: "Contacting the backend" };
+  if (!api.connected) return { level: "disconnected", label: "Offline", detail: "Start FastAPI on 127.0.0.1:8000" };
+  if (system && system.overall !== "ok") return { level: "degraded", label: "Degraded", detail: system.overall === "off" ? "Some features are switched off" : "Some checks need attention" };
+  if (!system && systemError) return { level: "degraded", label: "Degraded", detail: "API reachable, health report unavailable" };
+  return { level: "connected", label: "Online", detail: system ? "FastAPI is reachable" : "FastAPI is reachable, health report loading" };
 }
 
 /** Compact top-bar chip: green / amber / red for the whole system, links to the details page. */
 export function HealthChip() {
   const { health, error } = useSystemHealth();
-  const overall = error ? "error" : health?.overall ?? "off";
-  const label = error ? "Health unknown" : overall === "ok" ? "System OK" : overall === "warn" ? "Needs attention" : overall === "error" ? "Problem" : "Checking…";
+  const overall = error && !health ? "error" : health?.overall ?? "off";
+  const label = error && !health ? "Health unknown" : overall === "ok" ? "System OK" : overall === "warn" ? "Needs attention" : overall === "error" ? "Problem" : "Checking…";
   return <Link to="/health" className={`health-chip health-${overall}`} title="Open System Health"><HeartPulse size={13} /> {label}</Link>;
 }
 
 const HEALTH_GROUPS: { title: string; ids: string[] }[] = [
   { title: "Models and providers", ids: ["ollama", "cloud"] },
-  { title: "Storage", ids: ["workspace", "memory"] },
+  { title: "Storage", ids: ["database", "workspace", "memory"] },
   { title: "Execution", ids: ["backend", "execution", "network_tools", "browser", "search"] },
   { title: "Integrations", ids: ["n8n", "mcp"] },
 ];
+/** Skeleton rows shown while the first health report is still loading. */
+function HealthSkeleton() {
+  return <div className="health-skeleton" aria-hidden="true">{HEALTH_GROUPS.map((group) => <div className="health-skeleton-group" key={group.title}>
+    <div className="skeleton-line skeleton-title" /><div className="skeleton-line" /><div className="skeleton-line skeleton-short" />
+  </div>)}</div>;
+}
+
 const SUMMARY: Record<string, { label: string; text: string }> = {
   ok: { label: "All systems working", text: "Everything Chiro needs is available." },
   warn: { label: "Working, with items to check", text: "Chiro can run, but some features need attention." },
@@ -43,24 +90,33 @@ const SUMMARY: Record<string, { label: string; text: string }> = {
 };
 
 export function SystemHealthPage() {
-  const { health, error, loading, refresh } = useSystemHealth(30000);
-  const byId = new Map((health?.items ?? []).map((item) => [item.id, item]));
+  const { health, partial, error, loading, refresh, checkedAt } = useSystemHealth(30000);
+  const { health: api } = useBackend();
+  const backend = describeBackend(api, health, error);
+  const shownItems = health?.items ?? partial;
+  const byId = new Map(shownItems.map((item) => [item.id, item]));
   const known = new Set(HEALTH_GROUPS.flatMap((g) => g.ids));
-  const groups = [...HEALTH_GROUPS, { title: "Other", ids: (health?.items ?? []).map((i) => i.id).filter((id) => !known.has(id)) }]
+  const groups = [...HEALTH_GROUPS, { title: "Other", ids: shownItems.map((i) => i.id).filter((id) => !known.has(id)) }]
     .map((g) => ({ title: g.title, items: g.ids.map((id) => byId.get(id)).filter((i): i is HealthItem => Boolean(i)) }))
     .filter((g) => g.items.length);
   const worst = (items: HealthItem[]) => items.some((i) => i.status === "error") ? "error" : items.some((i) => i.status === "warn") ? "warn" : items.every((i) => i.status === "off") ? "off" : "ok";
-  const problems = (health?.items ?? []).filter((i) => i.status === "error" || i.status === "warn");
-  const summary = SUMMARY[error ? "error" : health?.overall ?? "off"];
+  const problems = shownItems.filter((i) => i.status === "error" || i.status === "warn");
+  const summary = SUMMARY[error && !health ? "error" : health?.overall ?? "off"];
   return <div className="page-stack">
     <div className="page-heading"><div><div className="eyebrow">DIAGNOSTICS</div><h1>System health</h1><p>Whether each part of Chiro can run right now, and how to fix it when it cannot. Secrets are never shown.</p></div>
-      <div className="heading-actions"><button className="secondary-button" onClick={refresh}><RefreshCw size={14} /> Re-check</button></div></div>
+      <div className="heading-actions"><button className="secondary-button" onClick={refresh} disabled={loading}><RefreshCw size={14} className={loading ? "spin" : ""} /> {loading ? "Checking…" : "Re-check"}</button></div></div>
+    <section className={`health-summary health-${backend.level === "connected" ? "ok" : backend.level === "degraded" ? "warn" : backend.level === "disconnected" ? "error" : "off"}`} aria-live="polite">
+      <span className="health-icon">{backend.level === "connected" ? ICON.ok : backend.level === "degraded" ? ICON.warn : backend.level === "disconnected" ? ICON.error : <LoaderCircle size={16} className="spin" />}</span>
+      <div><strong>Backend API: {backend.label}</strong><p>{backend.detail}{checkedAt ? ` · last full report ${new Date(checkedAt).toLocaleTimeString()}` : ""}</p></div>
+    </section>
     {error !== null && <ErrorDetail error={error} onRetry={refresh} />}
-    {loading && !health ? <div className="loading-panel"><LoaderCircle className="spin" size={20} /> Checking…</div> : health && <>
-      <section className={`health-summary health-${health.overall}`} aria-live="polite">
+    {error !== null && health && <div className="subtle-note">Showing the last successful report; the latest check failed.</div>}
+    {loading && !health && !error && !partial.length ? <><div className="subtle-note" role="status">Running checks… this can take a few seconds.</div><HealthSkeleton /></> : (health || partial.length > 0) && <>
+      {!health && <div className="subtle-note" role="status">Running checks… {partial.length} done; results appear as each finishes.</div>}
+      {health && <section className={`health-summary health-${health.overall}`} aria-live="polite">
         <span className="health-icon">{ICON[health.overall]}</span>
         <div><strong>{summary.label}</strong><p>{problems.length ? `${problems.length} item${problems.length === 1 ? "" : "s"} to look at: ${problems.map((p) => p.label).join(", ")}.` : summary.text}</p></div>
-      </section>
+      </section>}
       {groups.map((group) => <details className={`health-group health-${worst(group.items)}`} key={group.title} open={worst(group.items) === "error" || worst(group.items) === "warn"}>
         <summary><span className="health-icon">{ICON[worst(group.items)]}</span><strong>{group.title}</strong><span className="health-count">{group.items.length} check{group.items.length === 1 ? "" : "s"}</span><ChevronRight size={16} className="health-chevron" /></summary>
         <div className="health-list">
