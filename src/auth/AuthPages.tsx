@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -153,9 +153,27 @@ export function ResetPasswordPage() {
 
 /** Wraps the application: unauthenticated visitors are sent to /login and nothing protected renders. */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, error, retry } = useAuth();
   const location = useLocation();
-  if (loading) return <main className="flex min-h-screen items-center justify-center text-sm text-muted-foreground" role="status">Loading…</main>;
+  if (loading) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-3 text-sm text-muted-foreground" role="status" aria-live="polite">
+        <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+        <span>Checking your session…</span>
+      </main>
+    );
+  }
+  if (error && !user) {
+    return (
+      <Shell title="Can't reach CHIRO" description="We could not confirm your session.">
+        <div className="grid gap-4">
+          <Notice error={error} />
+          <Button type="button" onClick={retry}>Try again</Button>
+          <Link className="text-center text-sm text-muted-foreground underline" to="/login">Go to sign in</Link>
+        </div>
+      </Shell>
+    );
+  }
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   return <>{children}</>;
 }

@@ -438,6 +438,7 @@ export function ProjectsPage() {
                       <button
                         className="icon-button"
                         title="Delete project"
+                        aria-label={`Delete project ${project.name}`}
                         style={{ color: "#b42318", padding: "4px" }}
                         onClick={() => void handleDelete(project.id)}
                       >
@@ -475,6 +476,7 @@ export function ProjectsPage() {
               className="icon-button"
               onClick={() => setInspectingProject(null)}
               title="Close inspection"
+              aria-label="Close inspection"
             >
               <X size={16} />
             </button>
@@ -625,7 +627,7 @@ export function TasksPage({ demoMode }: SharedProps) {
       {demoMode && <PreviewNote>Preview task history · sample records; not real Chiro runs.</PreviewNote>}
       <Heading
         eyebrow="TASK HISTORY"
-        title="Tasks"
+        title="History"
         description="Review recent Chiro requests and inspect the outcome records returned by the backend."
         action={
           <button className="secondary-button" onClick={() => setReload((value) => value + 1)}>

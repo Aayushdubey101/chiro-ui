@@ -284,7 +284,7 @@ function normalizeHistory(value: unknown, index: number): HistoryRecord {
     description: asText(firstPresent(row, ["description", "prompt", "objective", "user_query"]), "No description provided"),
     modelUsed: asText(firstPresent(row, ["model_used", "model", "selected_model"]), "—"),
     confidence: asNumber(firstPresent(row, ["confidence", "score"])),
-    passed: typeof firstPresent(row, ["passed", "success"]) === "boolean" ? firstPresent(row, ["passed", "success"]) as boolean : undefined,
+    passed: typeof firstPresent(row, ["passed", "success", "validation_passed"]) === "boolean" ? firstPresent(row, ["passed", "success", "validation_passed"]) as boolean : undefined,
     createdAt: typeof firstPresent(row, ["created_at", "timestamp", "createdAt"]) === "string" ? String(firstPresent(row, ["created_at", "timestamp", "createdAt"])) : undefined,
     raw: row,
   };
@@ -295,6 +295,9 @@ export async function loadHistory(limit: number, demoMode: boolean, signal?: Abo
   const q = new URLSearchParams({ limit: String(limit) });
   if (projectId) q.set("project_id", projectId);
   const data = await readJson(`/api/history?${q.toString()}`, signal);
+  // With auth on, GET /history returns the user's runs in `executions` and leaves `records` (memory rows) empty.
+  const executions = asArray(asRecord(data).executions);
+  if (executions.length) return executions.map((row, index) => normalizeHistory({ model_used: asRecord(asRecord(row).metadata).meta_model, ...asRecord(row) }, index));
   return extractArray(data, ["history", "items", "records", "tasks", "data"]).map(normalizeHistory);
 }
 
@@ -891,11 +894,41 @@ export async function wsDelete(path: string, projectId: string): Promise<void> {
   await sendJson(`/api/workspace/file?${pq(projectId, { path })}`, { method: "DELETE", headers: { Accept: "application/json" } }, "Could not delete.");
 }
 
+const HEALTH_RANK = ["ok", "warn", "error", "off"];
+function parseHealthItem(i: unknown): HealthItem {
+  const r = asRecord(i);
+  return { id: asText(r.id, ""), label: asText(r.label, ""), status: (HEALTH_RANK.includes(String(r.status)) ? r.status : "warn") as HealthItem["status"], detail: asText(r.detail, ""), hint: typeof r.hint === "string" ? r.hint : null };
+}
+
 export async function loadSystemHealth(signal?: AbortSignal): Promise<SystemHealth> {
   const d = asRecord(await readJson("/api/system/health", signal));
-  const rank = ["ok", "warn", "error", "off"];
-  return { overall: (rank.includes(String(d.overall)) ? d.overall : "warn") as SystemHealth["overall"], checked_at: asNumber(d.checked_at) ?? 0,
-    items: asArray(d.items).map((i) => { const r = asRecord(i); return { id: asText(r.id, ""), label: asText(r.label, ""), status: (rank.includes(String(r.status)) ? r.status : "warn") as HealthItem["status"], detail: asText(r.detail, ""), hint: typeof r.hint === "string" ? r.hint : null }; }) };
+  return { overall: (HEALTH_RANK.includes(String(d.overall)) ? d.overall : "warn") as SystemHealth["overall"], checked_at: asNumber(d.checked_at) ?? 0, items: asArray(d.items).map(parseHealthItem) };
+}
+
+/** Runs each health check on its own request and reports each result as it arrives; falls back to the combined report on older backends. */
+export async function loadSystemHealthProgressive(onItem: (item: HealthItem) => void, signal?: AbortSignal): Promise<SystemHealth> {
+  let ids: string[];
+  try {
+    ids = asArray(asRecord(await readJson("/api/system/health/checks", signal)).checks).map((c) => asText(c, "")).filter(Boolean);
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 404) {
+      const combined = await loadSystemHealth(signal);
+      combined.items.forEach(onItem);
+      return combined;
+    }
+    throw cause;
+  }
+  const settled = await Promise.allSettled(ids.map(async (id) => {
+    const item = parseHealthItem(await readJson(`/api/system/health/check/${encodeURIComponent(id)}`, signal));
+    onItem(item);
+    return item;
+  }));
+  const items = settled.flatMap((r) => r.status === "fulfilled" ? [r.value] : []);
+  if (!items.length) throw (settled.find((r) => r.status === "rejected") as PromiseRejectedResult).reason;
+  const failed = settled.length - items.length;
+  const rank = { error: 3, warn: 2, ok: 1, off: 0 } as const;
+  const overall = items.reduce<HealthItem["status"]>((w, i) => rank[i.status] > rank[w] ? i.status : w, "off");
+  return { overall: failed && rank[overall] < rank.warn ? "warn" : overall, items, checked_at: Math.floor(Date.now() / 1000) };
 }
 
 export async function loadN8nStatus(signal?: AbortSignal): Promise<N8nStatus> {

@@ -101,8 +101,13 @@ export function BrowserPanel() {
     setCursor(next);
     go(history[next], false);
   };
-  const { health } = useSystemHealth(60000);
+  const { health, error: healthError } = useSystemHealth(60000);
   const searchItem = health?.items.find((item) => item.id === "search");
+  // Results (or a definite search outcome) are the best evidence the service works, so never keep saying "Checking" after one.
+  const searchLine = searchStatus === "success" || searchStatus === "no_results" ? (searchResponse?.provider ? `Search ready · ${searchResponse.provider}` : "Search ready")
+    : searchStatus === "error" || searchStatus === "unconfigured" ? (searchItem ? `Search limited · ${searchItem.detail}` : "Search unavailable")
+    : !searchItem ? (healthError ? "Search status unknown (health report unavailable)" : "Checking the search service…")
+    : searchItem.status === "off" ? "No search provider is configured on the server" : searchItem.status === "ok" ? `Search ready · ${searchItem.detail}` : `Search limited · ${searchItem.detail}`;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -158,9 +163,9 @@ export function BrowserPanel() {
         )}
       </div>
 
-      <div className={`browser-connection browser-connection-${searchItem?.status ?? "off"}`} role="status">
+      <div className={`browser-connection browser-connection-${searchStatus === "success" || searchStatus === "no_results" ? "ok" : searchItem?.status ?? "off"}`} role="status">
         <span className="connection-dot" />
-        <span>{!searchItem ? "Checking the search service…" : searchItem.status === "off" ? "No search provider is configured on the server" : searchItem.status === "ok" ? `Search ready · ${searchItem.detail}` : `Search limited · ${searchItem.detail}`}</span>
+        <span>{searchLine}</span>
       </div>
 
       {targetUrl ? (

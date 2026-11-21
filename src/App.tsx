@@ -16,7 +16,7 @@ import { asArray, asNumber, asRecord, asText, displayValue } from "./types";
 import { setLastRun, useLastRun } from "./lastRun";
 import { DemoDataBadge, ErrorDetail, ExecutionControls, RunActivity, RunSummaryBar, RunTasks, RunWaves, hintOf, qualityInconclusive, usablePolicy } from "./RunPanels";
 import { FormattedText, RunResultCard, liveProgress, runStatus } from "./RunResult";
-import { StarterPrompts, SystemHealthPage, WorkspacePage, useSystemHealth } from "./SystemPanels";
+import { StarterPrompts, SystemHealthPage, WorkspacePage, describeBackend, useSystemHealth } from "./SystemPanels";
 import { DrawerButtons, DrawerProvider, WorkDrawer, useDrawer } from "./WorkDrawer";
 import { ComputerPage } from "./ComputerPage";
 import { AutomationsPage } from "./AutomationsPage";
@@ -26,7 +26,7 @@ import { useAuth } from "@/auth/AuthContext";
 import { Button } from "@/components/ui/button";
 
 const HealthContext = createContext<{ health: HealthStatus; demoMode: boolean; refresh: () => void }>(
-  { health: { connected: false, demoMode: false }, demoMode: false, refresh: () => undefined },
+  { health: { connected: false, demoMode: false, pending: true }, demoMode: false, refresh: () => undefined },
 );
 
 export interface ProjectContextType {
@@ -57,12 +57,12 @@ const stageNames = ["planner", "router", "executor", "critic", "verifier", "asse
 type StageName = typeof stageNames[number];
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; demo?: boolean; failed?: boolean };
 
-function useBackend() {
+export function useBackend() {
   return useContext(HealthContext);
 }
 
 function App() {
-  const [health, setHealth] = useState<HealthStatus>({ connected: false, demoMode: false });
+  const [health, setHealth] = useState<HealthStatus>({ connected: false, demoMode: false, pending: true });
   const [refreshToken, setRefreshToken] = useState(0);
   const refresh = useCallback(() => setRefreshToken((value) => value + 1), []);
   useEffect(() => {
@@ -100,6 +100,13 @@ function App() {
     try {
       const list = await loadProjects();
       setProjects(list);
+      // The shared legacy "default" project is admin-only: fall back to the caller's own default project.
+      setCurrentProjectIdState((cur) => {
+        if (!list.length || list.some((p) => p.id === cur)) return cur;
+        const next = (list.find((p) => p.id.startsWith("u_")) ?? list[0]).id;
+        try { window.sessionStorage.setItem("chiro.selected-project-id", next); } catch {}
+        return next;
+      });
     } catch (err) {
       setProjectsError(err instanceof Error ? err.message : "Failed to load projects");
     } finally {
@@ -115,7 +122,7 @@ function App() {
   }, [refreshProjects]);
 
   const activeProject = useMemo(() => {
-    return projects.find((p) => p.id === currentProjectId) || projects.find((p) => p.id === "default");
+    return projects.find((p) => p.id === currentProjectId) || projects[0];
   }, [projects, currentProjectId]);
 
   const projectContextValue = useMemo(() => ({
@@ -159,6 +166,8 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
   const { health, demoMode, refresh } = useBackend();
   const { open: drawerOpen } = useDrawer();
   const { user: account, logout } = useAuth();
+  const { health: systemReport, error: systemError } = useSystemHealth(60000);
+  const backendInfo = describeBackend(health, systemReport, systemError);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -182,18 +191,18 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
   return (
     <div className={`workspace ${collapsed ? "is-collapsed" : ""} ${drawerOpen ? "has-drawer" : ""}`}>
       {mobileOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
-      <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
+      <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`} aria-label="Sidebar">
         <div className="brand-row">
-          <Link className="brand-link" to="/" onClick={() => setMobileOpen(false)}>
+          <Link className="brand-link" to="/" aria-label="CHIRO home" onClick={() => setMobileOpen(false)}>
             <img src="/chiro-mark.svg" className="brand-mark" alt="" />
             <span className="brand-word">chiro<span className="brand-period">.</span><small>AGENT WORKSPACE</small></span>
           </Link>
-          <button className="sidebar-collapse" title={collapsed ? "Expand navigation" : "Collapse navigation"} onClick={() => setCollapsed((value) => !value)}>
+          <button className="sidebar-collapse" title={collapsed ? "Expand navigation" : "Collapse navigation"} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}>
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
           <button className="mobile-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button>
         </div>
-        <Link className="new-task-button" to="/" onClick={() => { setMobileOpen(false); window.dispatchEvent(new Event("chiro:new-task")); }}>
+        <Link className="new-task-button" to="/" aria-label="New task" title="New task (Ctrl/⌘ K)" onClick={() => { setMobileOpen(false); window.dispatchEvent(new Event("chiro:new-task")); }}>
           <Plus size={16} strokeWidth={2.4} /><span>New task</span><kbd>⌘ K</kbd>
         </Link>
         <nav className="side-nav" aria-label="Main navigation">
@@ -222,15 +231,16 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
           </details>
         </nav>
         <div className="sidebar-bottom">
-          <div className={`connection-card ${health.connected ? "is-connected" : demoMode ? "is-demo" : "is-disconnected"}`}>
-            <span className="connection-dot" />
-            <span className="connection-copy"><strong>{health.connected ? "Backend connected" : demoMode ? "DEMO DATA" : "Backend offline"}</strong><small>{health.connected ? "FastAPI is reachable" : demoMode ? "Sample data, no backend" : "Start FastAPI on 127.0.0.1:8000"}</small></span>
-            <button onClick={refresh} className="refresh-icon" title="Refresh backend status"><RefreshCw size={14} /></button>
+          <div className={`connection-card is-${demoMode ? "demo" : backendInfo.level}`} role="status" title={`${backendInfo.label}: ${backendInfo.detail}`}>
+            <span className="connection-dot" aria-hidden="true" />
+            <span className="connection-copy"><strong>{demoMode ? "DEMO DATA" : backendInfo.level === "connected" ? "Backend connected" : backendInfo.level === "degraded" ? "Backend degraded" : backendInfo.level === "checking" ? "Checking backend…" : "Backend offline"}</strong><small>{demoMode ? "Sample data, no backend" : backendInfo.detail}</small></span>
+            <button onClick={refresh} className="refresh-icon" title="Refresh backend status" aria-label="Refresh backend status"><RefreshCw size={14} /></button>
           </div>
           <div className="profile-row" aria-label="Account">
             <span className="profile-avatar">{(account?.full_name ?? "?").charAt(0).toUpperCase()}</span>
             <span className="profile-copy"><strong>{account?.full_name}</strong><small>{account?.email}</small></span>
-            <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" onClick={() => void logout()}><LogOut size={16} /></Button>
+            {/* inline style: the legacy global button rules in styles.css outrank layered Tailwind utilities */}
+            <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" style={{ background: "transparent", border: 0, color: "inherit", boxShadow: "none" }} onClick={() => void logout()}><LogOut size={16} /></Button>
           </div>
         </div>
       </aside>
@@ -256,11 +266,10 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
 function StatusIndicator() {
   const { health } = useBackend();
   const { health: system, error } = useSystemHealth(60000);
-  const apiOnline = health.connected;
-  const level = !apiOnline ? "error" : error ? "warn" : system?.overall ?? "off";
-  const label = !apiOnline ? "Offline" : level === "ok" ? "Online" : level === "warn" ? "Attention" : level === "error" ? "Problem" : "Checking";
-  const detail = `API ${apiOnline ? "online" : "offline"} · system health: ${error ? "unknown" : system?.overall ?? "checking"}`;
-  return <Link to="/health" className={`status-indicator status-${level}`} title={`${detail}. Open System health`} aria-label={`Status: ${detail}`}><span className="status-dot" /><span className="status-text">{label}</span></Link>;
+  const info = describeBackend(health, system, error);
+  const level = { connected: "ok", degraded: "warn", disconnected: "error", checking: "off" }[info.level];
+  const detail = `${info.label} · ${info.detail}`;
+  return <Link to="/health" className={`status-indicator status-${level}`} title={`${detail}. Open System health`} aria-label={`Backend status: ${detail}`}><span className="status-dot" aria-hidden="true" /><span className="status-text">{info.label}</span></Link>;
 }
 
 function ProjectTopBarSelector() {
@@ -287,7 +296,8 @@ function ProjectTopBarSelector() {
 }
 
 function NavItem({ to, label, icon, onNavigate }: { to: string; label: string; icon: ReactNode; onNavigate: () => void }) {
-  return <NavLink to={to} end={to === "/"} onClick={onNavigate} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}>
+  // aria-label + title keep the item named and tooltipped when the sidebar is collapsed to icons only
+  return <NavLink to={to} end={to === "/"} onClick={onNavigate} aria-label={label} title={label} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}>
     {icon}<span>{label}</span>
   </NavLink>;
 }
@@ -548,7 +558,7 @@ function RunInspector({ events, active, demoMode }: { events: StreamEvent[]; act
   }, [events]);
   const current = [...events].reverse().find((event) => stageNames.includes(event.node as StageName));
   return <aside className="inspector-column">
-    <div className="inspector-head"><div><span className="eyebrow">RUN INSPECTOR</span><h3>How it works</h3></div><button className="icon-button" title="Inspector options"><MoreHorizontal size={18} /></button></div>
+    <div className="inspector-head"><div><span className="eyebrow">RUN INSPECTOR</span><h3>How it works</h3></div><button className="icon-button" title="Inspector options" aria-label="Inspector options"><MoreHorizontal size={18} /></button></div>
     <div className="inspector-status"><span className={`status-orb ${active ? "is-active" : events.length ? "is-done" : ""}`}><Activity size={14} /></span><span><strong>{active ? "Run in progress" : events.length ? "Latest run" : "Ready for a run"}</strong><small>{current ? `Current stage · ${current.node}` : "Stage activity will appear here"}</small></span></div>
     {demoMode && events.length > 0 && <div className="inspector-demo-note"><Sparkles size={13} /> Simulated preview events</div>}
     {events.length ? <>
@@ -809,8 +819,10 @@ function ModelsPage() {
 
 function MemoryPage() {
   const { demoMode } = useBackend();
+  const isAdmin = useAuth().user?.role === "admin"; // global stats are admin-only: do not even request them for other roles
   const { currentProjectId, setCurrentProjectId, projects } = useProject();
   const [stats, setStats] = useState<JsonRecord>({});
+  const [statsRestricted, setStatsRestricted] = useState(false);
   const [memStatus, setMemStatus] = useState<MemoryStatusData | null>(null);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [limit, setLimit] = useState(20);
@@ -831,18 +843,24 @@ function MemoryPage() {
     setLoading(true);
     setError("");
     const warnings: string[] = [];
+    let restricted = false;
     const soft = <T,>(label: string, fallback: T) => (cause: unknown): T => {
       if (cause instanceof DOMException && cause.name === "AbortError") return fallback;
       warnings.push(`${label}: ${cause instanceof Error ? cause.message : "request failed"}`);
       return fallback;
     };
     void Promise.all([
-      loadMemoryStats(demoMode, controller.signal).catch(soft<JsonRecord>("Memory stats", {})),
+      (isAdmin ? loadMemoryStats(demoMode, controller.signal) : Promise.reject(new ApiError("Administrators only", { status: 403 }))).catch((cause: unknown) => {
+        // Global memory statistics are admin-only by design: show a quiet "limited" state instead of an error.
+        if (cause instanceof ApiError && cause.status === 403) { restricted = true; return {} as JsonRecord; }
+        return soft<JsonRecord>("Memory stats", {})(cause);
+      }),
       getMemoryStatus(currentProjectId, controller.signal).catch(soft<MemoryStatusData | null>("Memory status", null)),
       loadHistory(limit, demoMode, controller.signal, currentProjectId).catch(soft<HistoryRecord[]>("History", [])),
     ])
       .then(([nextStats, nextStatus, nextHistory]) => {
         setStats(nextStats);
+        setStatsRestricted(restricted);
         setMemStatus(nextStatus);
         setHistory(nextHistory);
         if (warnings.length) setError(warnings.join(" · "));
@@ -850,7 +868,7 @@ function MemoryPage() {
       .catch((cause) => cause instanceof DOMException && cause.name === "AbortError" ? undefined : setError(cause instanceof Error ? cause.message : "Could not load memory data."))
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, [demoMode, limit, reload, currentProjectId]);
+  }, [demoMode, limit, reload, currentProjectId, isAdmin]);
 
   const handleSearch = async (e: FormEvent) => {
     e.preventDefault();
@@ -895,6 +913,10 @@ function MemoryPage() {
             <strong>Memory is disabled:</strong> <code>CHIRO_MEMORY_ENABLED=false</code> in backend settings. Runs will not be stored in long-term memory.
           </span>
         </div>
+      )}
+
+      {statsRestricted && (
+        <div className="subtle-note" role="note">Global memory statistics are limited to administrators. Everything for your own project is shown below.</div>
       )}
 
       {/* Storage Readiness Status Grid */}
