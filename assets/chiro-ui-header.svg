@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="190" viewBox="0 0 1200 190" role="img" aria-labelledby="title desc">
+  <title id="title">CHIRO UI — Visual Command Center</title>
+  <desc id="desc">Animated top header banner for CHIRO UI featuring the CHIRO mark, title, gradient rule, live SSE status pill, and smooth undulating waves.</desc>
+  <defs>
+    <clipPath id="card-clip">
+      <rect width="1200" height="190" rx="20"/>
+    </clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07101d"/>
+      <stop offset="0.55" stop-color="#101f30"/>
+      <stop offset="1" stop-color="#092427"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="0.5" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#a3e635"/>
+      <animate attributeName="x1" values="0;0.7;0" dur="6s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="1;0.3;1" dur="6s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="wave1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#168f80" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#22d3ee" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0.18"/>
+    </linearGradient>
+    <linearGradient id="wave2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity="0.16"/>
+      <stop offset="0.5" stop-color="#34d399" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#a3e635" stop-opacity="0.14"/>
+    </linearGradient>
+    <radialGradient id="orb-glow">
+      <stop offset="0" stop-color="#168f80" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#168f80" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <g clip-path="url(#card-clip)">
+    <rect width="1200" height="190" fill="url(#bg)"/>
+    <circle cx="170" cy="86" r="175" fill="url(#orb-glow)"/>
+    <circle cx="1040" cy="50" r="185" fill="url(#orb-glow)" opacity="0.65"/>
+
+    <!-- Animated waves along bottom edge of header -->
+    <g opacity="0.9">
+      <path d="M 0 144 Q 150 116, 300 144 T 600 144 T 900 144 T 1200 144 T 1500 144 T 1800 144 T 2100 144 T 2400 144 L 2400 195 L 0 195 Z" fill="url(#wave1)">
+        <animateTransform attributeName="transform" type="translate" from="0 0" to="-600 0" dur="10s" repeatCount="indefinite"/>
+      </path>
+      <path d="M 0 156 Q 100 132, 200 156 T 400 156 T 600 156 T 800 156 T 1000 156 T 1200 156 T 1400 156 T 1600 156 T 1800 156 T 2000 156 L 2000 195 L 0 195 Z" fill="url(#wave2)">
+        <animateTransform attributeName="transform" type="translate" from="-400 0" to="0 0" dur="7.5s" repeatCount="indefinite"/>
+      </path>
+    </g>
+
+    <!-- Floating particles -->
+    <circle cx="310" cy="40" r="2.5" fill="#2dd4bf" opacity="0.55">
+      <animate attributeName="cy" values="44;28;44" dur="4.2s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.25;0.8;0.25" dur="4.2s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="840" cy="120" r="2.5" fill="#22d3ee" opacity="0.55">
+      <animate attributeName="cy" values="124;106;124" dur="5s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.2;0.75;0.2" dur="5s" repeatCount="indefinite"/>
+    </circle>
+
+    <!-- CHIRO UI Mark (matches public/chiro-mark.svg) -->
+    <g transform="translate(64 46)">
+      <rect width="76" height="76" rx="22" fill="#DDF6F0"/>
+      <rect width="76" height="76" rx="22" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-opacity="0.4">
+        <animate attributeName="stroke-opacity" values="0.2;0.9;0.2" dur="3s" repeatCount="indefinite"/>
+      </rect>
+      <g transform="translate(14 14)">
+        <path d="M31.7 16.5a13.2 13.2 0 1 0 0 15" stroke="#087F72" stroke-width="4.2" stroke-linecap="round" fill="none"/>
+        <circle cx="32.5" cy="16" r="4" fill="#24B39F">
+          <animate attributeName="r" values="3.6;4.8;3.6" dur="2.4s" repeatCount="indefinite"/>
+        </circle>
+        <circle cx="32.5" cy="32" r="4" fill="#24B39F">
+          <animate attributeName="r" values="3.6;4.8;3.6" dur="2.4s" begin="1.2s" repeatCount="indefinite"/>
+        </circle>
+        <circle cx="18" cy="24" r="2.7" fill="#087F72"/>
+        <path d="m20.5 24 8-7m-8 7 8 7" stroke="#087F72" stroke-width="2" stroke-linecap="round"/>
+      </g>
+    </g>
+
+    <!-- Title + Animated Gradient Underline + Tagline -->
+    <text x="164" y="83" fill="#f8fafc" font-family="Segoe UI,Inter,Arial,sans-serif" font-size="42" font-weight="800" letter-spacing="2.5">CHIRO UI</text>
+    <rect x="164" y="94" width="235" height="4" rx="2" fill="url(#accent)"/>
+    <text x="164" y="122" fill="#cbd5e1" font-family="Segoe UI,Inter,Arial,sans-serif" font-size="16" font-weight="500">Your visual command center for multi-agent AI work</text>
+    <rect x="572" y="109" width="8" height="15" rx="1.5" fill="#44c5b0">
+      <animate attributeName="opacity" values="1;0;1" dur="1.05s" repeatCount="indefinite"/>
+    </rect>
+
+    <!-- Right-side Animated Live Workspace Pill -->
+    <g transform="translate(866 48)">
+      <rect width="286" height="68" rx="14" fill="#0d1e2c" stroke="#44c5b0" stroke-opacity="0.38"/>
+      <circle cx="24" cy="24" r="4.5" fill="#43c5a5">
+        <animate attributeName="opacity" values="1;0.3;1" dur="1.6s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="24" cy="24" r="4.5" fill="none" stroke="#43c5a5">
+        <animate attributeName="r" values="4.5;11;4.5" dur="1.6s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.7;0;0.7" dur="1.6s" repeatCount="indefinite"/>
+      </circle>
+      <text x="38" y="28" fill="#ccfbf1" font-family="Consolas,DM Mono,monospace" font-size="11.5" font-weight="700" letter-spacing="1">LIVE STREAMING WORKSPACE</text>
+      <text x="20" y="51" fill="#8ea3b8" font-family="Consolas,DM Mono,monospace" font-size="11">React 18 · Express BFF · SSE</text>
+    </g>
+  </g>
+  <rect width="1200" height="190" rx="20" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+</svg>

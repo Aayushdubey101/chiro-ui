@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">CHIRO UI Same-Origin Proxy &amp; Backend Connection</title>
+  <desc id="desc">Animated diagram showing how CHIRO UI in the browser communicates with the Express server on port 3000, which proxies /api/* requests with session and CSRF headers to FastAPI on port 8000 and /n8n/* to the n8n editor.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08111f"/>
+      <stop offset="1" stop-color="#0b2027"/>
+    </linearGradient>
+    <path id="req-api" d="M 332 142 H 442 M 748 122 C 795 122, 805 94, 852 94" fill="none"/>
+    <path id="req-n8n" d="M 748 182 C 795 182, 805 212, 852 212" fill="none"/>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="300" rx="20" fill="url(#bg)" stroke="#1e293b" stroke-width="1.5"/>
+
+  <text x="40" y="42" fill="#f8fafc" font-family="Segoe UI,Inter,Arial,sans-serif" font-size="20" font-weight="700">Same-Origin BFF &amp; Proxy Architecture</text>
+  <text x="40" y="62" fill="#8fa3b8" font-family="Segoe UI,Inter,Arial,sans-serif" font-size="12.5">Browser never holds CHIRO_API_BASE or n8n credentials — Express forwards session &amp; CSRF headers server-side</text>
+
+  <!-- Connector Paths -->
+  <g stroke="#293d52" stroke-width="3" fill="none">
+    <line x1="332" y1="168" x2="442" y2="168"/>
+    <path d="M 748 134 C 796 134, 804 122, 852 122"/>
+    <path d="M 748 202 C 796 202, 804 226, 852 226"/>
+  </g>
+  <g stroke="#2dd4bf" stroke-width="2" stroke-dasharray="7 11" fill="none" opacity="0.85">
+    <line x1="332" y1="168" x2="442" y2="168">
+      <animate attributeName="stroke-dashoffset" values="0;-36" dur="1.8s" repeatCount="indefinite"/>
+    </line>
+    <path d="M 748 134 C 796 134, 804 122, 852 122">
+      <animate attributeName="stroke-dashoffset" values="0;-36" dur="1.8s" repeatCount="indefinite"/>
+    </path>
+    <path d="M 748 202 C 796 202, 804 226, 852 226">
+      <animate attributeName="stroke-dashoffset" values="0;-36" dur="2.1s" repeatCount="indefinite"/>
+    </path>
+  </g>
+
+  <!-- Node 1: Browser -->
+  <g transform="translate(42 94)" font-family="Segoe UI,Arial,sans-serif">
+    <rect width="290" height="162" rx="14" fill="#0d1c2b" stroke="#22d3ee" stroke-opacity="0.45"/>
+    <text x="20" y="30" fill="#67e8f9" font-family="Consolas,monospace" font-size="11" font-weight="700">BROWSER · REACT 18 SPA</text>
+    <text x="20" y="54" fill="#f1f5f9" font-size="15" font-weight="700">CHIRO UI Workspace</text>
+    <text x="20" y="78" fill="#94a3b8" font-size="12">• 14 routes + Work Drawer</text>
+    <text x="20" y="99" fill="#94a3b8" font-size="12">• AuthContext + CSRF tokens</text>
+    <text x="20" y="120" fill="#94a3b8" font-size="12">• EventSource / Fetch SSE reader</text>
+    <text x="20" y="141" fill="#94a3b8" font-size="12">• Optional Demo Preview Mode</text>
+  </g>
+
+  <!-- Node 2: Express BFF -->
+  <g transform="translate(442 88)" font-family="Segoe UI,Arial,sans-serif">
+    <rect width="306" height="174" rx="14" fill="#0f232c" stroke="#2dd4bf" stroke-width="1.8"/>
+    <text x="20" y="30" fill="#5eead4" font-family="Consolas,monospace" font-size="11" font-weight="700">NODE + EXPRESS 4 · PORT 3000</text>
+    <text x="20" y="54" fill="#f1f5f9" font-size="15" font-weight="700">Same-Origin API &amp; UI Server</text>
+    <text x="20" y="78" fill="#cbd5e1" font-size="12">• Vite 6 dev / dist static in prod</text>
+    <text x="20" y="99" fill="#cbd5e1" font-size="12">• /api/* -&gt; CHIRO_API_BASE</text>
+    <text x="20" y="120" fill="#cbd5e1" font-size="12">• Streams SSE chunks unbuffered</text>
+    <text x="20" y="141" fill="#cbd5e1" font-size="12">• /n8n/* auto-login editor proxy</text>
+    <text x="20" y="160" fill="#5eead4" font-family="Consolas,monospace" font-size="10.5">Forwards Session + X-CSRF-Token</text>
+  </g>
+
+  <!-- Node 3a: FastAPI Backend -->
+  <g transform="translate(852 76)" font-family="Segoe UI,Arial,sans-serif">
+    <rect width="306" height="92" rx="12" fill="#11272a" stroke="#34d399" stroke-opacity="0.5"/>
+    <text x="18" y="26" fill="#6ee7b7" font-family="Consolas,monospace" font-size="11" font-weight="700">FASTAPI BACKEND · PORT 8000</text>
+    <text x="18" y="49" fill="#f1f5f9" font-size="14" font-weight="700">CHIRO Orchestration API</text>
+    <text x="18" y="70" fill="#94a3b8" font-size="11.5">Agents, DAG, Memory, MCP, Skills, Health</text>
+  </g>
+
+  <!-- Node 3b: n8n Engine -->
+  <g transform="translate(852 184)" font-family="Segoe UI,Arial,sans-serif">
+    <rect width="306" height="84" rx="12" fill="#1a2229" stroke="#a3e635" stroke-opacity="0.45"/>
+    <text x="18" y="26" fill="#bef264" font-family="Consolas,monospace" font-size="11" font-weight="700">N8N AUTOMATION · PORT 5678</text>
+    <text x="18" y="48" fill="#f1f5f9" font-size="14" font-weight="700">Embedded Workflow Editor</text>
+    <text x="18" y="68" fill="#94a3b8" font-size="11.5">Per-user private n8n accounts &amp; runs</text>
+  </g>
+
+  <!-- Moving Packets -->
+  <circle r="4.5" cy="168" fill="#22d3ee" filter="url(#glow)">
+    <animate attributeName="cx" values="332;442;332" dur="2.6s" repeatCount="indefinite"/>
+  </circle>
+  <circle r="4.5" fill="#34d399" filter="url(#glow)">
+    <animateMotion dur="2.2s" repeatCount="indefinite" path="M 748 134 C 796 134, 804 122, 852 122"/>
+  </circle>
+  <circle r="4.5" fill="#bef264" filter="url(#glow)">
+    <animateMotion dur="2.5s" begin="0.5s" repeatCount="indefinite" path="M 748 202 C 796 202, 804 226, 852 226"/>
+  </circle>
+</svg>
