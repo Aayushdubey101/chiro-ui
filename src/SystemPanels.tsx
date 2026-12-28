@@ -132,9 +132,10 @@ export function SystemHealthPage() {
 }
 
 export function WorkspacePage() {
-  const { currentProjectId } = useProject();
+  const { activeProject } = useProject();
+  const displayName = !activeProject || activeProject.id === "default" || activeProject.id.startsWith("u_") ? "My Workspace" : activeProject.name;
   return <div className="page-stack workspace-page">
-    <div className="page-heading"><div><div className="eyebrow">PROJECT FILES</div><h1>Workspace</h1><p>The sandboxed folder for project “{currentProjectId}”. Chiro can read and write only here; files it creates show up in the list.</p></div></div>
+    <div className="page-heading"><div><h1>Workspace</h1><p>{displayName} files</p></div></div>
     <WorkspaceExplorer layout="split" />
   </div>;
 }

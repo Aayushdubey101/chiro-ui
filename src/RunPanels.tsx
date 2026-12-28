@@ -44,19 +44,19 @@ export function ExecutionControls({ policy, onPolicy, strategy, onStrategy, disa
   const noLocal = availability?.allowOllama === false;
   const noParallel = availability?.parallelEnabled === false;
   return <>
-    <div className="policy-control" title="Provider execution policy">
-      <span className="policy-label"><Zap size={13} /> Policy:</span>
+    <div className="policy-control" title="Model mode">
+      <span className="policy-label" aria-hidden="true">{policy === "local_only" ? <Lock size={12} /> : <Zap size={12} />}</span>
       <select id={`${idPrefix}-policy-select`} className="policy-select" value={policy} onChange={(event) => onPolicy(event.target.value as ProviderPolicy)} disabled={disabled} aria-label="Provider policy">
-        <option value="hybrid" disabled={noCloud || noLocal}>Hybrid{noCloud || noLocal ? " (off on server)" : ""}</option>
-        <option value="cloud" disabled={noCloud}>Cloud only{noCloud ? " (off on server)" : ""}</option>
-        <option value="local_only" disabled={noLocal}>Local only{noLocal ? " (off on server)" : ""}</option>
+        <option value="hybrid" disabled={noCloud || noLocal}>Auto</option>
+        <option value="cloud" disabled={noCloud}>Cloud</option>
+        <option value="local_only" disabled={noLocal}>Local</option>
       </select>
     </div>
     <div className="policy-control" title="Execution strategy">
-      <span className="policy-label"><GitBranch size={13} /> Strategy:</span>
+      <span className="policy-label" aria-hidden="true"><GitBranch size={12} /></span>
       <select id={`${idPrefix}-strategy-select`} className="policy-select" value={strategy} onChange={(event) => onStrategy(event.target.value as ExecutionStrategy)} disabled={disabled} aria-label="Execution strategy">
-        <option value="sequential">Sequential</option>
-        <option value="parallel" disabled={noParallel}>Parallel{noParallel ? " (off on server)" : ""}</option>
+        <option value="sequential">Seq</option>
+        <option value="parallel" disabled={noParallel}>Parallel</option>
       </select>
     </div>
   </>;
