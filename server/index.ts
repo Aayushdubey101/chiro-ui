@@ -52,7 +52,16 @@ function n8nAccountChange(method: string, url: string): boolean {
 }
 app.use(n8nPrefix, async (req, res) => {
   const session = await n8nEditorSession(req.headers.cookie);
-  if (!("token" in session)) { res.status(session.status).type("text/plain").send(session.error); return; }
+  if (!("token" in session)) {
+    if (session.status === 401 && (req.headers.accept ?? "").includes("text/html")) {
+      res.status(401).type("html").send(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign in required — CHIRO</title></head><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f4f5f7;color:#111827"><div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:28px 32px;max-width:380px;text-align:center"><h1 style="margin:0 0 8px;font-size:18px">Sign in to CHIRO</h1><p style="margin:0 0 20px;color:#4b5563;font-size:14px">${session.error}</p><a href="/login?next=%2Fautomations" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:500">Go to sign in</a></div></body></html>`,
+      );
+      return;
+    }
+    res.status(session.status).type("text/plain").send(session.error);
+    return;
+  }
   if (req.url.split("?")[0] === "/rest/logout") { res.json({ data: { loggedOut: true } }); return; }
   if (n8nAccountChange(req.method, req.url)) { res.status(403).json({ message: "This account is managed by CHIRO." }); return; }
   const upstream = http.request({
@@ -295,6 +304,13 @@ app.post("/api/integrations/n8n/trigger", (req, res, next) => void proxyRequest(
 app.post("/api/integrations/n8n/workflows", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/workflows", "POST"));
 app.delete("/api/integrations/n8n/workflows/:id", (req, res, next) => void proxyRequest(req, res, next, `/integrations/n8n/workflows/${encodeURIComponent(req.params.id)}`, "DELETE"));
 app.post("/api/integrations/n8n/workflows/:id/claim", (req, res, next) => void proxyRequest(req, res, next, `/integrations/n8n/workflows/${encodeURIComponent(req.params.id)}/claim`, "POST"));
+app.get("/api/preferences/memory", (req, res, next) => void proxyRequest(req, res, next, "/preferences/memory", "GET"));
+app.put("/api/preferences/memory", (req, res, next) => void proxyRequest(req, res, next, "/preferences/memory", "PUT"));
+app.delete("/api/preferences/memory", (req, res, next) => void proxyRequest(req, res, next, "/preferences/memory", "DELETE"));
+app.post("/api/preferences/memory/facts", (req, res, next) => void proxyRequest(req, res, next, "/preferences/memory/facts", "POST"));
+app.delete("/api/preferences/memory/facts/:id", (req, res, next) => void proxyRequest(req, res, next, `/preferences/memory/facts/${encodeURIComponent(req.params.id)}`, "DELETE"));
+app.get("/api/preferences/settings", (req, res, next) => void proxyRequest(req, res, next, "/preferences/settings", "GET"));
+app.put("/api/preferences/settings", (req, res, next) => void proxyRequest(req, res, next, "/preferences/settings", "PUT"));
 app.all("/api/*", (_req, res) => res.status(404).json({ error: "Unknown Chiro API route." }));
 
 
@@ -304,6 +320,7 @@ if (isProduction) {
   app.get("*", (_req, res) => res.sendFile(path.join(dist, "index.html")));
 } else {
   const vite = await createViteServer({
+    root,
     configFile: path.join(root, "vite.config.ts"),
     server: { middlewareMode: true, hmr: { server: undefined } },
     appType: "spa",
@@ -314,7 +331,7 @@ if (isProduction) {
 const host = process.env.HOST ?? "127.0.0.1";
 const server = app.listen(port, host, () => {
   console.log(`Chiro workspace listening on http://${host}:${port}`);
-  console.log(`FastAPI upstream configured: ${Boolean(process.env.CHIRO_API_BASE)}`);
+  console.log(`FastAPI upstream: ${apiBase}`);
 });
 
 // n8n's editor push channel is a WebSocket under /n8n/rest/push; tunnel the upgrade as raw TCP.
