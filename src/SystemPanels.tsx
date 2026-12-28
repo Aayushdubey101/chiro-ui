@@ -73,7 +73,7 @@ const HEALTH_GROUPS: { title: string; ids: string[] }[] = [
   { title: "Models and providers", ids: ["ollama", "cloud"] },
   { title: "Storage", ids: ["database", "workspace", "memory"] },
   { title: "Execution", ids: ["backend", "execution", "network_tools", "browser", "search"] },
-  { title: "Integrations", ids: ["n8n", "mcp"] },
+  { title: "Integrations", ids: ["automation_studio", "mcp"] },
 ];
 /** Skeleton rows shown while the first health report is still loading. */
 function HealthSkeleton() {

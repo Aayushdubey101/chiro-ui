@@ -143,7 +143,7 @@ export function WorkspaceExplorer({ layout }: { layout: "split" | "stack" }) {
     {open === null ? <div className="module-empty"><strong>No file open</strong><p>Pick a file to preview or edit it. Text files up to 1 MB are supported.</p></div> : <>
       <div className="ws-pane-head ws-file-head">
         {layout === "stack" && <button className="icon-button" onClick={closeFile} aria-label="Back to files" title="Back to files"><ArrowLeft size={18} /></button>}
-        <div className="ws-file-title"><span className={`file-icon kind-${openKind}`}><KindIcon kind={openKind} size={16} /></span><div><h2 className="editor-title">{openName}</h2><small>{open.includes("/") ? open : `${currentProjectId}/${open}`} · {KIND_LABEL[openKind]} · <span className={dirty ? "unsaved" : "saved"}>{dirty ? "Unsaved changes" : "Saved"}</span></small></div></div>
+        <div className="ws-file-title"><span className={`file-icon kind-${openKind}`}><KindIcon kind={openKind} size={16} /></span><div><h2 className="editor-title">{openName}</h2><small>{open.includes("/") ? open : `${rawRootLabel}/${open}`} · {KIND_LABEL[openKind]} · <span className={dirty ? "unsaved" : "saved"}>{dirty ? "Unsaved changes" : "Saved"}</span></small></div></div>
       </div>
       <div className="ws-actions">
         <div className="seg" role="group" aria-label="View mode">

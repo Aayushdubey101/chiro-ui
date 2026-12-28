@@ -43,9 +43,14 @@ async function errorText(response: Response): Promise<string> {
   return response.status >= 500 ? "The account service is unavailable. Try again shortly." : "Request failed.";
 }
 
-export async function submitAuth(path: string, body: unknown): Promise<void> {
+export async function submitAuth(path: string, body: unknown): Promise<Record<string, unknown>> {
   const response = await post(path, body);
   if (!response.ok) throw new Error(await errorText(response));
+  try {
+    return (await response.json()) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
 }
 
 /** The signed-in account. Only a real server session counts; the legacy dev identity is not an account. */

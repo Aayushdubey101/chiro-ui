@@ -113,7 +113,17 @@ export function FormattedText({ text }: { text: string }) {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   let paragraph: string[] = [];
   let list: { ordered: boolean; items: string[] } | null = null;
-  const flushParagraph = () => { if (paragraph.length) { blocks.push(<p key={`p${blocks.length}`}>{inlineNodes(paragraph.join(" "), `p${blocks.length}`)}</p>); paragraph = []; } };
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    const key = `p${blocks.length}`;
+    const content: ReactNode[] = [];
+    paragraph.forEach((pLine, idx) => {
+      if (idx > 0) content.push(<br key={`${key}-br-${idx}`} />);
+      content.push(...inlineNodes(pLine, `${key}-${idx}`));
+    });
+    blocks.push(<p key={key}>{content}</p>);
+    paragraph = [];
+  };
   const flushList = () => {
     if (!list) return;
     const Tag = list.ordered ? "ol" : "ul";

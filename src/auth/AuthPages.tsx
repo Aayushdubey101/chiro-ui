@@ -141,14 +141,20 @@ export function ForgotPasswordPage() {
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void run(async () => { await submitAuth("forgot-password", { email: value(form, "email") }); setSent("If an account exists for that email, a reset link has been sent."); });
+    void run(async () => {
+      const result = await submitAuth("forgot-password", { email: value(form, "email") });
+      const serverMessage = typeof result.message === "string" && result.message.trim()
+        ? result.message
+        : "If an account exists for that email, a reset link has been queued.";
+      setSent(serverMessage);
+    });
   };
   return (
-    <Shell title="Reset your password" description="Enter your email and we will send a reset link." footer={<Link className={AUTH_LINK_CLASS} to="/login">Back to sign in</Link>}>
+    <Shell title="Reset your password" description="Request a password reset for your account." footer={<Link className={AUTH_LINK_CLASS} to="/login">Back to sign in</Link>}>
       <form onSubmit={onSubmit} className="grid gap-4">
         <Notice error={error} info={sent} />
         <Field id="email" label="Email" type="email" autoComplete="email" autoFocus />
-        <Button type="submit" disabled={busy}>{busy ? "Sending…" : "Send reset link"}</Button>
+        <Button type="submit" disabled={busy}>{busy ? "Sending…" : "Request reset link"}</Button>
       </form>
     </Shell>
   );

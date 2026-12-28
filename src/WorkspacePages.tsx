@@ -671,7 +671,13 @@ export function TasksPage({ demoMode }: SharedProps) {
         </div>
       ) : filtered.length ? (
         <div className="task-history-list">
-          {filtered.map((task) => (
+          {filtered.map((task) => {
+            const rawObj = (task.raw && typeof task.raw === "object") ? (task.raw as Record<string, unknown>) : {};
+            const answerExcerpt = typeof rawObj.final_response === "string" && rawObj.final_response.trim()
+              ? rawObj.final_response.trim().slice(0, 280)
+              : "";
+            const outcomeLabel = task.passed === true ? "Success" : task.passed === false ? "Failed" : "Recorded";
+            return (
             <article className="task-history-card" key={task.id}>
               <button
                 className="task-history-row"
@@ -688,15 +694,26 @@ export function TasksPage({ demoMode }: SharedProps) {
                   </small>
                 </span>
                 <span className="task-history-confidence">
-                  {task.confidence === undefined ? "—" : `${Math.round(task.confidence * 100)}%`}
+                  {task.confidence === undefined ? outcomeLabel : `${Math.round(task.confidence * 100)}%`}
                 </span>
                 {expanded === task.id ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
               </button>
               {expanded === task.id && (
-                <pre className="task-history-raw">{JSON.stringify(task.raw, null, 2)}</pre>
+                <div style={{ padding: "0 14px 12px" }}>
+                  {answerExcerpt && (
+                    <p style={{ margin: "0 0 8px", fontSize: 13.5, color: "#111827", whiteSpace: "pre-wrap" }}>
+                      {answerExcerpt}{typeof rawObj.final_response === "string" && rawObj.final_response.length > 280 ? "…" : ""}
+                    </p>
+                  )}
+                  <details>
+                    <summary className="subtle-note" style={{ cursor: "pointer" }}>Technical record (JSON)</summary>
+                    <pre className="task-history-raw">{JSON.stringify(task.raw, null, 2)}</pre>
+                  </details>
+                </div>
               )}
             </article>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <EmptyNotice

@@ -19,7 +19,7 @@ import { FormattedText, RunResultCard, liveProgress, runStatus } from "./RunResu
 import { StarterPrompts, SystemHealthPage, WorkspacePage, describeBackend, useSystemHealth } from "./SystemPanels";
 import { DrawerButtons, DrawerProvider, WorkDrawer, useDrawer } from "./WorkDrawer";
 import { ComputerPage } from "./ComputerPage";
-import { AutomationsPage } from "./AutomationsPage";
+import { AutomationsStudio } from "./pages/AutomationsStudio";
 import { PluginsPage } from "./PluginsPage";
 import { ProjectsPage, TasksPage } from "./WorkspacePages";
 import { CreationsHub } from "./pages/CreationsHub";
@@ -153,7 +153,7 @@ function App() {
             <Route path="/settings" element={<SettingsHub demoMode={demoMode} />} />
             <Route path="/computer" element={<ComputerPage demoMode={demoMode} />} />
             <Route path="/plugins" element={<PluginsPage demoMode={demoMode} />} />
-            <Route path="/automations" element={<AutomationsPage demoMode={demoMode} />} />
+            <Route path="/automations" element={<AutomationsStudio demoMode={demoMode} />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/tasks" element={<TasksPage demoMode={demoMode} />} />
             <Route path="/library" element={<LibraryHub />} />
@@ -176,11 +176,24 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
   const backendInfo = describeBackend(health, systemReport, systemError);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileCloseRef = useRef<HTMLButtonElement | null>(null);
+  const mobileOpenerRef = useRef<HTMLElement | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const titles: Record<string, string> = { "/": "Chat", "/pipeline": "Pipeline trace", "/models": "Agents & models", "/memory": "Memory", "/settings": "Settings", "/computer": "Computer", "/plugins": "Plugins", "/automations": "Automations", "/projects": "Projects", "/tasks": "History", "/library": "Library", "/creations": "Creations", "/workspace": "Workspace", "/health": "System health" };
   const close = () => setMobileOpen(false);
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    mobileOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    mobileCloseRef.current?.focus();
+    const onKey = (event: WindowEventMap["keydown"]) => { if (event.key === "Escape") setMobileOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      mobileOpenerRef.current?.focus?.();
+    };
+  }, [mobileOpen]);
   const pageTitle = titles[location.pathname] ?? "Workspace";
   useEffect(() => {
     const keydown = (event: WindowEventMap["keydown"]) => {
@@ -206,7 +219,7 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
           <button className="sidebar-collapse" title={collapsed ? "Expand navigation" : "Collapse navigation"} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}>
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
-          <button className="mobile-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button>
+          <button ref={mobileCloseRef} className="mobile-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button>
         </div>
         <Link className="new-task-button" to="/" aria-label="New task" title="New task (Ctrl/⌘ K)" onClick={() => { setMobileOpen(false); window.dispatchEvent(new Event("chiro:new-task")); }}>
           <Plus size={16} strokeWidth={2.4} /><span>New task</span><kbd>⌘ K</kbd>
@@ -281,7 +294,7 @@ function StatusIndicator() {
 }
 
 function ProjectTopBarSelector() {
-  const { currentProjectId, setCurrentProjectId, projects } = useProject();
+  const { currentProjectId, setCurrentProjectId, projects, activeProject } = useProject();
   if (!projects.length) return null;
   return (
     <div className="topbar-project-select" title="Active Project Scope">
@@ -352,7 +365,7 @@ function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: str
 function ChatPage() {
   const { demoMode } = useBackend();
   const { user: account } = useAuth();
-  const { currentProjectId, setCurrentProjectId, projects } = useProject();
+  const { currentProjectId, setCurrentProjectId, projects, activeProject } = useProject();
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [events, setEvents] = useState<StreamEvent[]>([]);
@@ -517,10 +530,10 @@ function ChatPage() {
           {run && !running && <RunResultCard run={run}>
             <button className="secondary-button" disabled={!run.finalResponse || saveState === "saving"} onClick={() => {
               setSaveState("saving");
-              void createWorkspaceItem("creations", { title: (messages.find((m) => m.role === "user")?.content ?? "Chiro result").slice(0, 80), content: run.finalResponse ?? "", projectId: run.projectId, metadata: { execution_id: run.executionId, models: run.tasks.map((t) => t.model) } })
+              void createWorkspaceItem("creations", { title: (messages.find((m) => m.role === "user")?.content ?? "Chiro result").slice(0, 80), content: run.finalResponse ?? "", projectId: run.projectId, metadata: { kind: "document", execution_id: run.executionId, models: run.tasks.map((t) => t.model) } })
                 .then(() => setSaveState("saved")).catch((cause) => setSaveState(cause instanceof Error ? `Could not save: ${cause.message}` : "Could not save"));
             }}><Bookmark size={14} /> Save as creation</button>
-            {saveState && <small className="subtle-note">{saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved to Creations" : saveState}</small>}
+            {saveState && <small className="subtle-note">{saveState === "saving" ? "Saving…" : saveState === "saved" ? <>Saved to Creations ({activeProject?.name ?? (run.projectId === "default" || run.projectId.startsWith("u_") ? "My Workspace" : run.projectId)}) · <Link to="/creations" className="hub-link-btn">Open creations</Link></> : saveState}</small>}
           </RunResultCard>}
           {error && <ErrorDetail error={new ApiError(error, { hint: errorHint })} onRetry={lastPrompt && !running ? () => void submit(undefined, lastPrompt) : undefined} />}
         </div>}
@@ -826,7 +839,7 @@ function ModelsPage() {
 function MemoryPage() {
   const { demoMode } = useBackend();
   const isAdmin = useAuth().user?.role === "admin"; // global stats are admin-only: do not even request them for other roles
-  const { currentProjectId, setCurrentProjectId, projects } = useProject();
+  const { currentProjectId, setCurrentProjectId, projects, activeProject } = useProject();
   const [stats, setStats] = useState<JsonRecord>({});
   const [statsRestricted, setStatsRestricted] = useState(false);
   const [memStatus, setMemStatus] = useState<MemoryStatusData | null>(null);
