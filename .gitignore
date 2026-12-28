@@ -1,8 +1,14 @@
 node_modules/
 dist/
+.vite/
 .env
 .env.*
 !.env.example
 .DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak
 *.md
 !README.md
+.agent/
