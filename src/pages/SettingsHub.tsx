@@ -154,14 +154,14 @@ export function SettingsHub({ demoMode }: { demoMode: boolean }) {
               <div className="hub-setting-rows">
                 <div className="hub-setting-row">
                   <div><strong>Appearance</strong><small>Choose light mode or follow your system preference.</small></div>
-                  <select value={settings.theme} onChange={(e) => void persist({ ...settings, theme: e.target.value as "light" | "system" })}>
+                  <select aria-label="Appearance" value={settings.theme} onChange={(e) => void persist({ ...settings, theme: e.target.value as "light" | "system" })}>
                     <option value="light">Light</option>
                     <option value="system">System</option>
                   </select>
                 </div>
                 <div className="hub-setting-row">
-                  <div><strong>Language</strong><small>Preferred interface and response language.</small></div>
-                  <select value={settings.language} onChange={(e) => void persist({ ...settings, language: e.target.value })}>
+                  <div><strong>Response language</strong><small>Preferred language for model replies (UI stays English).</small></div>
+                  <select aria-label="Response language" value={settings.language} onChange={(e) => void persist({ ...settings, language: e.target.value })}>
                     <option value="en">English</option>
                     <option value="hi">Hindi</option>
                     <option value="hinglish">Hinglish</option>
@@ -169,7 +169,7 @@ export function SettingsHub({ demoMode }: { demoMode: boolean }) {
                 </div>
                 <div className="hub-setting-row">
                   <div><strong>Default model mode</strong><small>Starting mode for new chats.</small></div>
-                  <select value={settings.default_mode} onChange={(e) => void persist({ ...settings, default_mode: e.target.value as UserSettingsData["default_mode"] })}>
+                  <select aria-label="Default model mode" value={settings.default_mode} onChange={(e) => void persist({ ...settings, default_mode: e.target.value as UserSettingsData["default_mode"] })}>
                     <option value="local_only">Local only</option>
                     <option value="hybrid">Auto (Hybrid)</option>
                     <option value="cloud">Cloud</option>
@@ -177,7 +177,7 @@ export function SettingsHub({ demoMode }: { demoMode: boolean }) {
                 </div>
                 <div className="hub-setting-row">
                   <div><strong>Default execution strategy</strong><small>How multi-step tasks run by default.</small></div>
-                  <select value={settings.default_strategy} onChange={(e) => void persist({ ...settings, default_strategy: e.target.value as UserSettingsData["default_strategy"] })}>
+                  <select aria-label="Default execution strategy" value={settings.default_strategy} onChange={(e) => void persist({ ...settings, default_strategy: e.target.value as UserSettingsData["default_strategy"] })}>
                     <option value="sequential">Sequential</option>
                     <option value="parallel">Parallel</option>
                   </select>
@@ -185,14 +185,14 @@ export function SettingsHub({ demoMode }: { demoMode: boolean }) {
                 <div className="hub-setting-row">
                   <div><strong>Press Enter to send</strong><small>Use Shift + Enter for a new line.</small></div>
                   <label className="hub-switch">
-                    <input type="checkbox" checked={settings.enter_to_send} onChange={(e) => void persist({ ...settings, enter_to_send: e.target.checked })} />
+                    <input type="checkbox" aria-label="Press Enter to send" checked={settings.enter_to_send} onChange={(e) => void persist({ ...settings, enter_to_send: e.target.checked })} />
                     <span className="hub-switch-track" />
                   </label>
                 </div>
                 <div className="hub-setting-row">
                   <div><strong>Stream responses</strong><small>Show answers live as they are generated.</small></div>
                   <label className="hub-switch">
-                    <input type="checkbox" checked={settings.stream_responses} onChange={(e) => void persist({ ...settings, stream_responses: e.target.checked })} />
+                    <input type="checkbox" aria-label="Stream responses" checked={settings.stream_responses} onChange={(e) => void persist({ ...settings, stream_responses: e.target.checked })} />
                     <span className="hub-switch-track" />
                   </label>
                 </div>

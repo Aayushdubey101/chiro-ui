@@ -48,12 +48,18 @@ export function ModelsHub({ demoMode }: { demoMode: boolean }) {
     setLoading(true);
     setError("");
     void loadModelsStatus(demoMode, controller.signal)
-      .then((next) => { setStatus(next); setModels(next.models); })
+      .then((next) => {
+        if (controller.signal.aborted) return;
+        setStatus(next);
+        setModels(next.models);
+      })
       .catch((cause: unknown) => {
-        if (cause instanceof DOMException && cause.name === "AbortError") return;
+        if (controller.signal.aborted || (cause instanceof DOMException && cause.name === "AbortError")) return;
         setError(cause instanceof Error ? cause.message : "Could not load models.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
     return () => controller.abort();
   }, [demoMode, reload]);
 
@@ -97,7 +103,7 @@ export function ModelsHub({ demoMode }: { demoMode: boolean }) {
           <strong>{loading ? "—" : localCount}</strong>
         </div>
         <div className="hub-stat-card">
-          <span>Cloud models</span>
+          <span>Cloud models registered</span>
           <strong>{loading ? "—" : cloudCount}</strong>
         </div>
       </div>
