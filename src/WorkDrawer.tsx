@@ -59,7 +59,7 @@ export function WorkDrawer() {
           <button role="tab" aria-selected={open === "browser"} className={open === "browser" ? "active" : ""} onClick={() => show("browser")}><Globe2 size={15} /> Browser</button>
           <button role="tab" aria-selected={open === "workspace"} className={open === "workspace" ? "active" : ""} onClick={() => show("workspace")}><FolderTree size={15} /> Workspace</button>
         </div>
-        <span className="work-drawer-project" title="Active project">{currentProjectId}</span>
+        <span className="work-drawer-project" title="Active workspace">{currentProjectId === "default" || currentProjectId.startsWith("u_") ? "My Workspace" : currentProjectId}</span>
         <button ref={closeRef} className="icon-button" onClick={close} aria-label="Close panel" title="Close (Esc)"><X size={19} /></button>
       </div>
       <div className="work-drawer-body">

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { AlertCircle, ArrowUp, Bookmark, Cpu, FolderKanban, LoaderCircle, Sparkles, StopCircle } from "lucide-react";
 import { ApiError, createWorkspaceItem, eventText, executeQuery, loadConfig, loadModelsStatus, parseRun } from "./api";
+import { ComposerPlusMenu } from "@/components/ComposerPopovers";
 import type { JsonRecord, RunSummary, StreamEvent } from "./types";
 import { asRecord, asText } from "./types";
 import { useProject } from "./App";
@@ -134,33 +135,25 @@ export function ComputerPage({ demoMode }: { demoMode: boolean }) {
       </div>
 
       <div className="chat-dock">
-        {ollamaReachable === false && !noLocal && <div className="error-banner dock-banner" role="alert"><AlertCircle size={16} /><span><strong>Ollama is not reachable.</strong> Start it with <code>ollama serve</code>; Computer mode never falls back to cloud.</span></div>}
-        {noLocal && <div className="error-banner dock-banner" role="alert"><AlertCircle size={16} /><span><strong>Computer mode is unavailable.</strong> Local inference is disabled by the server (Cloud-only mode).</span></div>}
+        {ollamaReachable === false && !noLocal && <div className="error-banner dock-banner" role="alert"><AlertCircle size={16} /><span>Ollama is not reachable. Start it with <code>ollama serve</code>.</span></div>}
+        {noLocal && <div className="error-banner dock-banner" role="alert"><AlertCircle size={16} /><span>Local inference is disabled on the server.</span></div>}
         <form className="composer" onSubmit={(event) => void submit(event)}>
-          <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} placeholder="Describe a task for the computer…" rows={2} disabled={running || noLocal} aria-label="Computer task input" />
+          <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} placeholder="Describe a task for your computer…" rows={1} disabled={running || noLocal} aria-label="Computer task input" />
           <div className="composer-bar">
             <div className="composer-options">
-              <div className="policy-control" title="Active project">
-                <span className="policy-label"><FolderKanban size={14} /> Project</span>
-                <select id="computer-project-select" className="policy-select" value={currentProjectId} onChange={(event) => setCurrentProjectId(event.target.value)} disabled={running} aria-label="Active Project">
-                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === "default" ? " (Default)" : ` (${p.id})`}</option>)}
-                </select>
-              </div>
-              <div className="policy-control" data-testid="web-tools-control">
-                <span className={`policy-badge ${webOn ? "hybrid" : "local-only"}`} data-testid="web-tools-badge">{webOn ? "LOCAL MODELS · WEB TOOLS ON" : "LOCAL ONLY · NO NETWORK"}</span>
-                <label className="policy-label" title={networkTools ? "Allow web search and page fetch for this run" : "The server forbids web tools (set CHIRO_LOCAL_NETWORK_TOOLS=true)"}>
-                  <input type="checkbox" data-testid="allow-web-tools" checked={webOn} disabled={!networkTools || running} onChange={(e) => setAllowWeb(e.target.checked)} aria-label="Allow web tools" /> Web tools{!networkTools ? " (off on server)" : ""}
-                </label>
-              </div>
-              <LocalOnlyBadge />
+              <ComposerPlusMenu disabled={running || noLocal} />
+              <label className={`cpop-pill-toggle ${webOn ? "is-on" : ""}`} data-testid="web-tools-control" title={networkTools ? "Allow web search & fetch for this run" : "Web tools are disabled on the server"}>
+                <input type="checkbox" data-testid="allow-web-tools" checked={webOn} disabled={!networkTools || running} onChange={(e) => setAllowWeb(e.target.checked)} aria-label="Allow web tools" />
+                <span>Web</span>
+              </label>
             </div>
             <div className="composer-actions">
-              {running ? <button type="button" className="stop-button" onClick={() => abortRef.current?.abort()}><StopCircle size={16} /> Stop</button>
-                : <button type="submit" className="send-button primary-button" disabled={!input.trim() || noLocal} aria-label="Run task"><span>Run task</span><ArrowUp size={16} /></button>}
+              {running ? <button type="button" className="stop-button" onClick={() => abortRef.current?.abort()} aria-label="Stop"><StopCircle size={16} /></button>
+                : <button type="submit" className="send-button" disabled={!input.trim() || noLocal} aria-label="Run task" title="Run"><ArrowUp size={16} /></button>}
             </div>
           </div>
         </form>
-        <p className="composer-hint"><Cpu size={14} /> Local models · parallel execution · <span data-testid="network-tools-status">Network tools: {networkTools ? "enabled (CHIRO_LOCAL_NETWORK_TOOLS)" : "disabled (local-only)"}</span> <span data-testid="web-tools-disclosure">{webOn ? "Search queries and fetched URLs leave this machine; model inference stays local." : "Nothing leaves this machine."}</span></p>
+        <p className="composer-hint">Runs locally on your device · Enter to send</p>
       </div>
     </div>
   </>;

@@ -109,10 +109,14 @@ export function WorkspaceExplorer({ layout }: { layout: "split" | "stack" }) {
   const openKind = open ? kindOf(openName, "file") : "text";
   const showList = layout === "split" || open === null;
 
+  const rawRootLabel = currentProjectId === "default" || currentProjectId.startsWith("u_") ? "My Workspace" : currentProjectId;
+  const rootLabel = crumbs[0] === rawRootLabel ? "Root" : rawRootLabel;
+  const folderCount = listing ? listing.entries.filter((e) => e.type === "dir").length : 0;
+  const fileCount = listing ? listing.entries.filter((e) => e.type !== "dir").length : 0;
   const explorer = <section className="ws-pane ws-list-pane" aria-label="Files">
     <div className="ws-pane-head">
       <nav className="crumb-bar" aria-label="Folder path">
-        <button className={`crumb ${path ? "" : "current"}`} onClick={() => setPath("")} aria-current={path ? undefined : "page"}>{currentProjectId}</button>
+        <button className={`crumb ${path ? "" : "current"}`} onClick={() => setPath("")} aria-current={path ? undefined : "page"}>{rootLabel}</button>
         {crumbs.map((c, i) => <span className="crumb-item" key={i}><ChevronRight size={14} /><button className={`crumb ${i === crumbs.length - 1 ? "current" : ""}`} onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))} aria-current={i === crumbs.length - 1 ? "page" : undefined}>{c}</button></span>)}
       </nav>
       <button className="icon-button" onClick={reload} aria-label="Refresh files" title="Refresh"><RefreshCw size={16} className={loading ? "spin" : ""} /></button>
@@ -120,12 +124,12 @@ export function WorkspaceExplorer({ layout }: { layout: "split" | "stack" }) {
     <div className="ws-tools">
       <label className="ws-search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search files in this folder" aria-label="Search files" />{query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X size={14} /></button>}</label>
       <form className="ws-create" onSubmit={create("file")}>
-        <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New name (e.g. notes.md)" aria-label="New name" maxLength={100} />
+        <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="notes.md or folder" aria-label="New name" maxLength={100} />
         <button className="primary-button" type="submit" disabled={!newName.trim() || busy}><Plus size={15} /> File</button>
         <button type="button" className="secondary-button" disabled={!newName.trim() || busy} onClick={() => create("dir")()}><FolderPlus size={15} /> Folder</button>
       </form>
     </div>
-    <div className="ws-usage">{listing ? `${listing.usage.files} files · ${(listing.usage.bytes / 1024).toFixed(1)} KB of ${(listing.usage.max_bytes / 1048576).toFixed(0)} MB used` : "Loading…"}</div>
+    <div className="ws-usage">{listing ? `${folderCount ? `${folderCount} folder${folderCount === 1 ? "" : "s"} · ` : ""}${fileCount} file${fileCount === 1 ? "" : "s"} · ${(listing.usage.bytes / 1024).toFixed(1)} KB of ${(listing.usage.max_bytes / 1048576).toFixed(0)} MB` : "Loading…"}</div>
     {loading && !listing ? <div className="module-loading"><LoaderCircle className="spin" size={16} /> Loading files…</div>
       : !entries.length ? <div className="module-empty"><strong>{query ? "No files match your search" : "This folder is empty"}</strong><p>{query ? "Try a different name, or clear the search." : "Create a file here, or ask Chiro in Chat to “create a file notes.md with …”."}</p></div>
       : <div className="file-list">{entries.map((e) => { const kind = kindOf(e.name, e.type); return <button className={`file-row ${open === join(e.name) ? "selected" : ""}`} key={e.name} onClick={() => (e.type === "dir" ? (setQuery(""), setPath(join(e.name))) : openFile(e.name))}>

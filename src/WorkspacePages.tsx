@@ -367,19 +367,19 @@ export function ProjectsPage() {
         <div className="workspace-module-head">
           <div>
             <h2>Active Projects</h2>
-            <p>Projects synced from Chiro SQLite structured store</p>
+            <p>Organize your chats, files, and saved context</p>
           </div>
-          <span className="mini-counter">{projects.length} PROJECTS</span>
+          <span className="mini-counter">{projects.length} {projects.length === 1 ? "project" : "projects"}</span>
         </div>
 
         {loadingProjects ? (
           <div className="module-loading">
-            <LoaderCircle className="spin" size={16} /> Loading projects from backend…
+            <LoaderCircle className="spin" size={16} /> Loading projects…
           </div>
         ) : projects.length ? (
           <div className="project-list">
             {projects.map((project) => {
-              const isDefault = project.id === "default";
+              const isDefault = project.id === "default" || project.id.startsWith("u_");
               const isActive = project.id === currentProjectId;
               return (
                 <article
@@ -403,15 +403,12 @@ export function ProjectsPage() {
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <strong>{project.name}</strong>
                         {isDefault ? (
-                          <span className="project-tag-default">Default (Unassigned)</span>
-                        ) : (
-                          <span className="project-tag-custom">Custom</span>
-                        )}
-                        {isActive && <span className="project-badge-active">Active Scope</span>}
+                          <span className="project-tag-default">Default</span>
+                        ) : null}
+                        {isActive && <span className="project-badge-active">Active</span>}
                       </div>
                       <small style={{ color: "#7f909b", marginTop: "2px", display: "block" }}>
-                        ID: <code>{project.id}</code>
-                        {project.created_at ? ` · Created ${new Date(project.created_at).toLocaleDateString()}` : ""}
+                        {project.created_at ? `Created ${new Date(project.created_at).toLocaleDateString()}` : "Workspace"}
                         {project.description ? ` · ${project.description}` : ""}
                       </small>
                     </div>
@@ -626,9 +623,9 @@ export function TasksPage({ demoMode }: SharedProps) {
     <div className="page-stack workspace-module-page">
       {demoMode && <PreviewNote>Preview task history · sample records; not real Chiro runs.</PreviewNote>}
       <Heading
-        eyebrow="TASK HISTORY"
+        eyebrow=""
         title="History"
-        description="Review recent Chiro requests and inspect the outcome records returned by the backend."
+        description="Your recent chats and task runs."
         action={
           <button className="secondary-button" onClick={() => setReload((value) => value + 1)}>
             <RefreshCw size={14} /> Refresh
@@ -637,25 +634,22 @@ export function TasksPage({ demoMode }: SharedProps) {
       />
       <div className="task-toolbar" style={{ flexWrap: "wrap", gap: "10px" }}>
         <div>
-          <strong>{loading ? "Loading…" : `${filtered.length} runs`}</strong>
-          <span>{demoMode ? "Example history" : "From GET /history"}</span>
+          <strong>{loading ? "Loading…" : `${filtered.length} ${filtered.length === 1 ? "run" : "runs"}`}</strong>
+          <span>{demoMode ? "Example history" : "Recent runs"}</span>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-            <span style={{ fontSize: "13px", color: "var(--ink-muted)" }}>
-              <FolderKanban size={12} /> Scope:
-            </span>
             <select
               value={selectedProjectFilter}
               onChange={(e) => setSelectedProjectFilter(e.target.value)}
               className="policy-select"
-              style={{ fontSize: "13px", padding: "3px 8px" }}
+              style={{ fontSize: "13px", padding: "4px 8px", border: "1px solid #e5e7eb", borderRadius: "8px", background: "#fff" }}
               aria-label="Filter tasks by project"
             >
               <option value="">All Projects</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} {p.id === "default" ? "(Default)" : `(${p.id})`}
+                  {p.name}
                 </option>
               ))}
             </select>
@@ -683,15 +677,14 @@ export function TasksPage({ demoMode }: SharedProps) {
                 className="task-history-row"
                 onClick={() => setExpanded(expanded === task.id ? null : task.id)}
               >
-                <span className={`task-history-result ${task.passed === true ? "good" : task.passed === false ? "bad" : "unknown"}`}>
-                  {task.passed === true ? <CheckCircle2 size={16} /> : task.passed === false ? <XCircle size={16} /> : <Circle size={15} />}
+                <span className={`task-history-result ${task.passed === true ? "good" : "unknown"}`}>
+                  {task.passed === true ? <CheckCircle2 size={16} /> : <CheckCircle2 size={16} style={{ opacity: 0.45 }} />}
                 </span>
                 <span className="task-history-copy">
                   <strong>{task.description}</strong>
                   <small>
                     {task.modelUsed}
-                    {task.createdAt ? ` · ${task.createdAt}` : ""}
-                    {task.raw.project_id ? ` · Project: ${String(task.raw.project_id)}` : ""}
+                    {task.createdAt ? ` · ${new Date(task.createdAt).toLocaleString()}` : ""}
                   </small>
                 </span>
                 <span className="task-history-confidence">
@@ -729,28 +722,28 @@ export function LibraryPage({ demoMode = false }: Partial<SharedProps>) {
   const visibleTemplates = libraryTemplates.filter((template) => `${template.title} ${template.category}`.toLowerCase().includes(search.toLowerCase()));
   const launch = (prompt: string) => { window.sessionStorage.setItem("chiro.starter-prompt", prompt); navigate("/"); };
   return <div className="page-stack workspace-module-page">
-    <Heading eyebrow="PROMPT LIBRARY" title="Library" description="Built-in starter templates plus your own saved prompts." />
+    <Heading eyebrow="" title="Library" description="Save reusable prompts and open them directly in Chat." />
     <WorkspaceItemsSection demoMode={demoMode} config={{
       kind: "library", eyebrow: "", title: "Saved prompts", description: "",
-      note: "Stored in the project database · Use opens Chat with the prompt.",
-      emptyTitle: "No saved prompts yet", emptyBody: "Save a prompt above and it will appear here.",
-      titleLabel: "Prompt name", contentLabel: "Prompt text", contentPlaceholder: "The prompt you want to reuse…",
+      note: "Your reusable prompts and instructions.",
+      emptyTitle: "No saved prompts yet", emptyBody: "Save a prompt above and reuse it in any chat.",
+      titleLabel: "Name", contentLabel: "Prompt", contentPlaceholder: "Write a prompt you want to reuse…",
       createLabel: "Save prompt", runLabel: "Use in chat",
     }} />
-    <div className="library-toolbar"><span className="subtle-note">Built-in starters (static examples, not stored)</span></div>
-    <div className="library-toolbar"><label className="search-input"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search templates" aria-label="Search templates" /></label><span className="mini-counter">{visibleTemplates.length} STARTERS</span></div>
-    {visibleTemplates.length ? <div className="library-template-grid">{visibleTemplates.map((template) => <article className="library-template" key={template.title}><div className="library-template-top"><span className="library-template-icon">{template.icon}</span><span className="template-category">{template.category}</span></div><h2>{template.title}</h2><p>{template.prompt}</p><button className="secondary-button" onClick={() => launch(template.prompt)}>Use starter <ArrowRight size={13} /></button></article>)}</div> : <div className="workspace-module-card"><EmptyNotice icon={<Search size={20} />} title="No matching starters" description="Try a different search term." /></div>}
+    <div className="library-toolbar"><span className="subtle-note">Starter templates</span></div>
+    <div className="library-toolbar"><label className="search-input"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search templates" aria-label="Search templates" /></label><span className="mini-counter">{visibleTemplates.length} templates</span></div>
+    {visibleTemplates.length ? <div className="library-template-grid">{visibleTemplates.map((template) => <article className="library-template" key={template.title}><div className="library-template-top"><span className="library-template-icon">{template.icon}</span><span className="template-category">{template.category}</span></div><h2>{template.title}</h2><p>{template.prompt}</p><button className="secondary-button" onClick={() => launch(template.prompt)}>Use <ArrowRight size={13} /></button></article>)}</div> : <div className="workspace-module-card"><EmptyNotice icon={<Search size={20} />} title="No matching templates" description="Try a different search term." /></div>}
   </div>;
 }
 
 export function CreationsPage({ demoMode = false }: Partial<SharedProps>) {
   return <div className="page-stack workspace-module-page">
-    <Heading eyebrow="OUTPUTS & FILES" title="Creations" description="Results you saved from Chat. Stored per project." />
+    <Heading eyebrow="" title="Creations" description="Saved answers, drafts, and outputs from your chats." />
     <WorkspaceItemsSection demoMode={demoMode} config={{
-      kind: "creations", eyebrow: "", title: "Creations", description: "",
-      note: "Use “Save as creation” under a finished run in Chat, or paste text below. No file or binary artifacts are generated by this build.",
-      emptyTitle: "No creations yet", emptyBody: "Run something in Chat, then choose Save as creation.",
-      titleLabel: "Title", contentLabel: "Saved text", contentPlaceholder: "Saved output text…",
+      kind: "creations", eyebrow: "", title: "Saved creations", description: "",
+      note: "Save results from Chat or add your own notes here.",
+      emptyTitle: "No creations yet", emptyBody: "Click Save as creation on any answer in Chat.",
+      titleLabel: "Title", contentLabel: "Content", contentPlaceholder: "Paste or write content to save…",
       createLabel: "Save creation",
     }} />
   </div>;
