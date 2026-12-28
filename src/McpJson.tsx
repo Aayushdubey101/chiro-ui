@@ -104,8 +104,8 @@ export function McpJsonWorkspace({ onApplied, initialLoad = false }: { onApplied
     try {
       const doc = await exportMcpConfig();
       const has = Object.keys((doc.mcpServers as JsonRecord | undefined) ?? {}).length > 0;
-      set(has ? JSON.stringify(doc, null, 2) : EXAMPLE_DOC);
-      setMessage(has ? "Loaded the servers saved in Chiro. Secret values show as ******** and are kept when you save." : "No servers saved yet: showing the example.");
+      set(has ? JSON.stringify(doc, null, 2) : JSON.stringify({ mcpServers: {} }, null, 2));
+      setMessage(has ? "Loaded the servers saved in Chiro. Secret values show as ******** and are kept when you save." : "No servers saved yet. Click Example to see a sample configuration.");
     } catch (cause) { setLoadError(cause); }
   };
   useEffect(() => { if (initialLoad) void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, when opened with "Configure"

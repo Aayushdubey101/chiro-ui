@@ -113,7 +113,10 @@ function SkillDialog({ projectId, skillId, onClose, onSaved }: { projectId: stri
 }
 
 export function SkillsTab() {
-  const { currentProjectId } = useProject();
+  const { currentProjectId, activeProject } = useProject();
+  const projectLabel = !activeProject || activeProject.id === "default" || activeProject.id.startsWith("u_")
+    ? "My Workspace"
+    : activeProject.name;
   const [skills, setSkills] = useState<SkillItem[] | null>(null);
   const [invalid, setInvalid] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
@@ -137,7 +140,7 @@ export function SkillsTab() {
   }, [skills, query, category, activeOnly]);
   const act = async (id: string, job: () => Promise<void>) => { setBusy(id); setError(null); setConfirmDelete(null); try { await job(); load(); } catch (cause) { setError(cause); } finally { setBusy(null); } };
   return <>
-    <div className="workspace-module-head"><div><h2>Agent Skills</h2><p>Teach your agent reusable workflows, domain knowledge and task-specific instructions. Skills apply to the current project ({currentProjectId}).</p></div>
+    <div className="workspace-module-head"><div><h2>Agent Skills</h2><p>Teach your agent reusable workflows, domain knowledge and task-specific instructions. Skills apply to {projectLabel}.</p></div>
       <button className="primary-button" onClick={() => setDialog({ id: null })}><Plus size={15} /> Add Skill</button></div>
     <div className="pl-toolbar">
       <label className="pl-search"><Search size={15} aria-hidden="true" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search skills" aria-label="Search skills" /></label>
