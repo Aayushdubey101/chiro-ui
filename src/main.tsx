@@ -6,6 +6,7 @@ import { AuthProvider } from "@/auth/AuthContext";
 import { ForgotPasswordPage, LoginPage, RequireAuth, ResetPasswordPage, SignupPage } from "@/auth/AuthPages";
 import "./styles.css";
 import "./index.css";
+import "./clean-theme.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

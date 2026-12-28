@@ -21,9 +21,15 @@ import { DrawerButtons, DrawerProvider, WorkDrawer, useDrawer } from "./WorkDraw
 import { ComputerPage } from "./ComputerPage";
 import { AutomationsPage } from "./AutomationsPage";
 import { PluginsPage } from "./PluginsPage";
-import { CreationsPage, LibraryPage, ProjectsPage, TasksPage } from "./WorkspacePages";
+import { ProjectsPage, TasksPage } from "./WorkspacePages";
+import { CreationsHub } from "./pages/CreationsHub";
+import { LibraryHub } from "./pages/LibraryHub";
+import { MemoryHub } from "./pages/MemoryHub";
+import { ModelsHub } from "./pages/ModelsHub";
+import { SettingsHub } from "./pages/SettingsHub";
 import { useAuth } from "@/auth/AuthContext";
 import { Button } from "@/components/ui/button";
+import { ComposerPlusMenu, ModePicker, StrategyPicker } from "@/components/ComposerPopovers";
 
 const HealthContext = createContext<{ health: HealthStatus; demoMode: boolean; refresh: () => void }>(
   { health: { connected: false, demoMode: false, pending: true }, demoMode: false, refresh: () => undefined },
@@ -142,16 +148,16 @@ function App() {
           <Routes>
             <Route path="/" element={<ChatPage />} />
             <Route path="/pipeline" element={<PipelinePage />} />
-            <Route path="/models" element={<ModelsPage />} />
-            <Route path="/memory" element={<MemoryPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/models" element={<ModelsHub demoMode={demoMode} />} />
+            <Route path="/memory" element={<MemoryHub />} />
+            <Route path="/settings" element={<SettingsHub demoMode={demoMode} />} />
             <Route path="/computer" element={<ComputerPage demoMode={demoMode} />} />
             <Route path="/plugins" element={<PluginsPage demoMode={demoMode} />} />
             <Route path="/automations" element={<AutomationsPage demoMode={demoMode} />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/tasks" element={<TasksPage demoMode={demoMode} />} />
-            <Route path="/library" element={<LibraryPage demoMode={demoMode} />} />
-            <Route path="/creations" element={<CreationsPage demoMode={demoMode} />} />
+            <Route path="/library" element={<LibraryHub />} />
+            <Route path="/creations" element={<CreationsHub />} />
             <Route path="/workspace" element={<WorkspacePage />} />
             <Route path="/health" element={<SystemHealthPage />} />
             <Route path="*" element={<NotFoundPage />} />
@@ -223,22 +229,14 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
           <ProjectQuickLinks collapsed={collapsed} />
           <div className="nav-label nav-label-spaced">SYSTEM</div>
           <NavItem to="/models" label="Agents & models" icon={<Bot size={18} />} onNavigate={close} />
-          <NavItem to="/health" label="System health" icon={<Gauge size={18} />} onNavigate={close} />
           <NavItem to="/settings" label="Settings" icon={<Settings2 size={18} />} onNavigate={close} />
-          <details className="nav-advanced" open={location.pathname === "/pipeline"}>
-            <summary className="nav-label nav-label-spaced">ADVANCED</summary>
-            <NavItem to="/pipeline" label="Pipeline trace" icon={<GitBranch size={18} />} onNavigate={close} />
-          </details>
         </nav>
         <div className="sidebar-bottom">
-          <div className={`connection-card is-${demoMode ? "demo" : backendInfo.level}`} role="status" title={`${backendInfo.label}: ${backendInfo.detail}`}>
-            <span className="connection-dot" aria-hidden="true" />
-            <span className="connection-copy"><strong>{demoMode ? "DEMO DATA" : backendInfo.level === "connected" ? "Backend connected" : backendInfo.level === "degraded" ? "Backend degraded" : backendInfo.level === "checking" ? "Checking backend…" : "Backend offline"}</strong><small>{demoMode ? "Sample data, no backend" : backendInfo.detail}</small></span>
-            <button onClick={refresh} className="refresh-icon" title="Refresh backend status" aria-label="Refresh backend status"><RefreshCw size={14} /></button>
-          </div>
           <div className="profile-row" aria-label="Account">
-            <span className="profile-avatar">{(account?.full_name ?? "?").charAt(0).toUpperCase()}</span>
-            <span className="profile-copy"><strong>{account?.full_name}</strong><small>{account?.email}</small></span>
+            <Link to="/settings" className="profile-row-link" title="Open Settings" onClick={close}>
+              <span className="profile-avatar">{(account?.full_name ?? "?").charAt(0).toUpperCase()}</span>
+              <span className="profile-copy"><strong>{account?.full_name}</strong><small>{account?.email}</small></span>
+            </Link>
             {/* inline style: the legacy global button rules in styles.css outrank layered Tailwind utilities */}
             <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" style={{ background: "transparent", border: 0, color: "inherit", boxShadow: "none" }} onClick={() => void logout()}><LogOut size={16} /></Button>
           </div>
@@ -247,9 +245,19 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
       <div className="main-shell">
         <header className="topbar">
           <button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={20} /></button>
+          {collapsed && (
+            <button
+              className="icon-button"
+              onClick={() => setCollapsed(false)}
+              title="Expand sidebar"
+              aria-label="Expand sidebar"
+              style={{ flexShrink: 0 }}
+            >
+              <PanelLeftOpen size={18} />
+            </button>
+          )}
           <div className="breadcrumbs"><span className="crumb-muted">Chiro</span><ChevronRight size={14} /><span>{pageTitle}</span></div>
           <div className="topbar-actions">
-            <ProjectTopBarSelector />
             {demoMode ? <DemoDataBadge /> : null}
             <DrawerButtons />
             <StatusIndicator />
@@ -287,7 +295,7 @@ function ProjectTopBarSelector() {
       >
         {projects.map((p) => (
           <option key={p.id} value={p.id}>
-            {p.name} {p.id === "default" ? "(Default)" : `(${p.id})`}
+            {p.name}
           </option>
         ))}
       </select>
@@ -304,19 +312,19 @@ function NavItem({ to, label, icon, onNavigate }: { to: string; label: string; i
 
 function ProjectQuickLinks({ collapsed }: { collapsed: boolean }) {
   const { projects, currentProjectId, setCurrentProjectId } = useProject();
-  if (!projects.length) return null;
+  const userProjects = projects.filter((p) => p.id !== "default" && !p.id.startsWith("u_"));
+  if (!userProjects.length) return null;
   return (
     <div className="project-quick-links" aria-label={collapsed ? "Projects" : undefined}>
-      {projects.slice(0, 5).map((project) => (
+      {userProjects.slice(0, 5).map((project) => (
         <button
           key={project.id}
           className={`project-quick-link ${project.id === currentProjectId ? "is-active-project" : ""}`}
-          title={`${project.name} (${project.id})`}
+          title={project.name}
           onClick={() => setCurrentProjectId(project.id)}
         >
           <span className={`project-quick-dot ${project.id === currentProjectId ? "active" : ""}`} />
           <span>{project.name}</span>
-          {project.id === "default" && <span className="project-tag-default" style={{ marginLeft: "auto" }}>default</span>}
         </button>
       ))}
     </div>
@@ -343,6 +351,7 @@ function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: str
 
 function ChatPage() {
   const { demoMode } = useBackend();
+  const { user: account } = useAuth();
   const { currentProjectId, setCurrentProjectId, projects } = useProject();
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -485,19 +494,18 @@ function ChatPage() {
     <div className="chat-shell">
       <div className="chat-scroll" ref={scrollRef}>
         {messages.length === 0 ? <div className="chat-welcome">
-          <div className="welcome-orbit"><Sparkles size={22} /></div>
-          <h1>What should we work through?</h1>
-          <p>Give Chiro a task. It plans the work, picks the right models and returns one clear answer.</p>
+          <div className="welcome-orbit"><img src="/chiro-mark.svg" alt="" style={{ width: 28, height: 28 }} /></div>
+          <h1>What can I help with?</h1>
           <div className="suggestion-grid">
-            {starters.map((s) => <button key={s.title} onClick={() => setInput(s.prompt)}><span className={`suggestion-icon ${s.tone}`}>{s.icon}</span><span><strong>{s.title}</strong><small>{s.hint}</small></span></button>)}
+            {starters.map((s) => <button key={s.title} onClick={() => setInput(s.prompt)}><span className={`suggestion-icon ${s.tone}`}>{s.icon}</span><span>{s.title}</span></button>)}
           </div>
           <details className="starter-more">
-            <summary>More examples <ChevronDown size={16} /></summary>
+            <summary>More prompts <ChevronDown size={14} /></summary>
             <StarterPrompts onPick={setInput} policy={providerPolicy} localNetworkTools={serverConfig?.local_network_tools === true} />
           </details>
         </div> : <div className="message-list">
           {messages.map((message) => <div className={`message-row ${message.role}`} key={message.id}>
-            <div className={`message-avatar ${message.role === "assistant" ? "chiro-avatar" : "user-avatar"}`}>{message.role === "assistant" ? <img src="/chiro-mark.svg" alt="" /> : "Y"}</div>
+            <div className={`message-avatar ${message.role === "assistant" ? "chiro-avatar" : "user-avatar"}`}>{message.role === "assistant" ? <img src="/chiro-mark.svg" alt="" /> : (account?.full_name ?? "Y").charAt(0).toUpperCase()}</div>
             <div className="message-body"><div className="message-meta"><strong>{message.role === "assistant" ? "Chiro" : "You"}</strong>{message.role === "assistant" && (message.failed ? <span className="sample-tag failed-tag">Run failed</span> : message.demo ? <DemoDataBadge /> : null)}</div>
               {message.content ? <div className={`assistant-copy ${message.failed ? "assistant-copy-error" : ""}`}>{message.role === "assistant" && !message.failed ? <FormattedText text={message.content} /> : message.content}</div> : message.role === "assistant" ? <div className="thinking-row" role="status"><span /><span /><span /> {liveProgress(events)}</div> : null}
             </div>
@@ -520,19 +528,17 @@ function ChatPage() {
       </div>
       <div className="chat-dock">
         <form className="composer" onSubmit={(event) => void submit(event)}>
-          <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={handleKeyDown} placeholder="Ask Chiro to research, reason, or build…" rows={2} disabled={running} aria-label="Message Chiro" />
+          <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={handleKeyDown} placeholder="Ask Chiro anything…" rows={1} disabled={running} aria-label="Message Chiro" />
           <div className="composer-bar">
             <div className="composer-options">
-              <div className="policy-control" title="Active project">
-                <span className="policy-label"><FolderKanban size={14} /> Project</span>
-                <select id="chat-project-select" className="policy-select" value={currentProjectId} onChange={(event) => setCurrentProjectId(event.target.value)} disabled={running} aria-label="Active Project">
-                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === "default" ? " (Default)" : ` (${p.id})`}</option>)}
-                </select>
-              </div>
-              <ExecutionControls
-                idPrefix="chat"
+              <ComposerPlusMenu disabled={running} />
+              <ModePicker
                 policy={providerPolicy}
                 onPolicy={setProviderPolicy}
+                disabled={running}
+                availability={serverConfig ? { allowOllama: serverConfig.allow_ollama !== false, allowCloud: serverConfig.allow_cloud !== false, parallelEnabled: serverConfig.parallel_enabled !== false } : null}
+              />
+              <StrategyPicker
                 strategy={strategy}
                 onStrategy={setStrategy}
                 disabled={running}
@@ -540,11 +546,11 @@ function ChatPage() {
               />
             </div>
             <div className="composer-actions">
-              {running ? <button type="button" className="stop-button" onClick={() => abortRef.current?.abort()}><StopCircle size={16} /> Stop</button> : <button type="submit" className="send-button" disabled={!input.trim() || isPolicyDisallowed} aria-label="Send to Chiro"><span>Run task</span><ArrowUp size={16} /></button>}
+              {running ? <button type="button" className="stop-button" onClick={() => abortRef.current?.abort()} aria-label="Stop"><StopCircle size={16} /></button> : <button type="submit" className="send-button" disabled={!input.trim() || isPolicyDisallowed} aria-label="Send to Chiro" title="Send"><ArrowUp size={16} /></button>}
             </div>
           </div>
         </form>
-        <p className="composer-hint"><ShieldCheck size={14} /> {policyHint} <span>Enter to send · Shift+Enter for a new line{demoMode ? " · DEMO DATA" : ""}</span></p>
+        <p className="composer-hint">{providerPolicy === "local_only" ? "Local" : providerPolicy === "cloud" ? "Cloud" : "Auto"} · {strategy === "parallel" ? "Parallel" : "Sequential"} · Enter to send{demoMode ? " · DEMO" : ""}</p>
       </div>
     </div>
   </>;
@@ -896,9 +902,8 @@ function MemoryPage() {
     <div className="page-stack">
       <DemoBanner />
       <PageHeading
-        eyebrow="PERSISTENT WORKSPACE MEMORY"
-        title="Memory & Provenance"
-        subtitle="Inspect ChromaDB vector embeddings, SQLite structured task history, and research source provenance."
+        title="Memory"
+        subtitle="Search and review your saved context across conversations."
         right={
           <button className="secondary-button" onClick={() => setReload((value) => value + 1)}>
             <RefreshCw size={14} /> Refresh
@@ -919,86 +924,60 @@ function MemoryPage() {
         <div className="subtle-note" role="note">Global memory statistics are limited to administrators. Everything for your own project is shown below.</div>
       )}
 
-      {/* Storage Readiness Status Grid */}
+      {/* Clean Memory Summary */}
       <div className="memory-status-grid">
         <div className="memory-status-card">
           <div className="memory-status-header">
             <span className="memory-status-icon"><Database size={15} /></span>
-            <strong>Structured Store</strong>
-            <span className="storage-badge active">
-              {memStatus?.structured_store_type ?? "sqlite"}
-            </span>
+            <strong>Saved items</strong>
+            <span className="storage-badge active">{memStatus?.total_executions ?? displayValue(recordCount)}</span>
           </div>
-          <p className="memory-status-detail">
-            ACID task executions, subtasks, and source references.
-          </p>
+          <p className="memory-status-detail">Runs and context saved in this workspace.</p>
         </div>
 
         <div className="memory-status-card">
           <div className="memory-status-header">
             <span className="memory-status-icon"><BrainCircuit size={15} /></span>
-            <strong>Vector Memory</strong>
+            <strong>Smart search</strong>
             <span className={`storage-badge ${memStatus?.chroma_status === "connected" ? "active" : "standby"}`}>
-              {memStatus?.chroma_status ?? "ChromaDB"}
+              {memStatus?.chroma_status === "connected" ? "Ready" : "Standby"}
             </span>
           </div>
-          <p className="memory-status-detail">
-            {collection ? `Collection: ${asText(collection)}` : "ChromaDB embeddings"} · Model: {asText(embedder, "all-MiniLM-L6-v2")}
-          </p>
-        </div>
-
-        <div className="memory-status-card">
-          <div className="memory-status-header">
-            <span className="memory-status-icon"><Layers3 size={15} /></span>
-            <strong>PostgreSQL / pgvector</strong>
-            <span className={`storage-badge ${memStatus?.postgres_status === "connected" ? "active" : "standby"}`}>
-              {memStatus?.postgres_status === "connected" ? "connected" : "ready (unconfigured)"}
-            </span>
-          </div>
-          <p className="memory-status-detail">
-            pgvector: {memStatus?.pgvector_status ?? "disabled"} · Multi-tenant extension ready
-          </p>
+          <p className="memory-status-detail">Find past answers by meaning, not just exact words.</p>
         </div>
 
         <div className="memory-status-card">
           <div className="memory-status-header">
             <span className="memory-status-icon"><FolderKanban size={15} /></span>
-            <strong>Project Scope</strong>
-            <span className="storage-badge active">
-              {currentProjectId}
-            </span>
+            <strong>Sources</strong>
+            <span className="storage-badge active">{memStatus?.total_sources ?? 0}</span>
           </div>
-          <p className="memory-status-detail">
-            Executions: {memStatus?.total_executions ?? displayValue(recordCount)} · Sources: {memStatus?.total_sources ?? 0}
-          </p>
+          <p className="memory-status-detail">Documents and links cited in previous runs.</p>
         </div>
       </div>
 
-      {/* Semantic Memory Search */}
+      {/* Search Memory */}
       <div className="memory-search-box">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", flexWrap: "wrap", gap: "8px" }}>
           <div>
             <h3 style={{ margin: 0, fontSize: "14px", fontWeight: 650, color: "var(--ink-strong)" }}>
-              Semantic Memory Search
+              Search memory
             </h3>
             <p style={{ margin: "2px 0 0", fontSize: "13px", color: "var(--ink-muted)" }}>
-              Query prior task outcomes and learned reflections partitioned by project scope.
+              Find previous answers and notes in this workspace.
             </p>
           </div>
           <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            <span style={{ fontSize: "13px", color: "var(--ink-muted)", display: "flex", alignItems: "center", gap: "4px" }}>
-              <FolderKanban size={12} /> Project:
-            </span>
             <select
               value={currentProjectId}
               onChange={(e) => setCurrentProjectId(e.target.value)}
               className="policy-select"
               style={{ fontSize: "13px", padding: "3px 8px" }}
-              aria-label="Search project scope"
+              aria-label="Search workspace scope"
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} ({p.id})
+                  {p.name}
                 </option>
               ))}
             </select>
@@ -1012,7 +991,7 @@ function MemoryPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Search semantic memory in project '${currentProjectId}'...`}
+              placeholder="Search saved context and past answers…"
               style={{
                 width: "100%",
                 padding: "8px 12px 8px 32px",
@@ -1045,12 +1024,12 @@ function MemoryPage() {
           <div style={{ marginTop: "12px" }}>
             {searchResults.length === 0 ? (
               <p style={{ margin: 0, fontSize: "13px", color: "var(--ink-muted)" }}>
-                No memory matches found in project <code>{currentProjectId}</code> for &ldquo;{searchQuery}&rdquo;.
+                No memory matches found for &ldquo;{searchQuery}&rdquo;.
               </p>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink-muted)" }}>
-                  {searchResults.length} {searchResults.length === 1 ? "RESULT" : "RESULTS"} FOUND (PROJECT: {currentProjectId})
+                  {searchResults.length} {searchResults.length === 1 ? "result" : "results"} found
                 </span>
                 {searchResults.map((res) => (
                   <div
@@ -1105,11 +1084,11 @@ function MemoryPage() {
       {/* Execution history */}
       <div className="section-toolbar history-toolbar">
         <div>
-          <h2>Project Execution History</h2>
+          <h2>Recent runs</h2>
           <p>
             {demoMode
               ? "Sample runs · not connected to Chiro memory"
-              : `Recent execution outcomes scoped to project '${currentProjectId}'`}
+              : "Recent saved runs in this workspace"}
           </p>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
@@ -1136,8 +1115,8 @@ function MemoryPage() {
       ) : !history.length ? (
         <EmptyState
           icon={<BrainCircuit size={22} />}
-          title={`No history yet for project '${currentProjectId}'`}
-          body="Run tasks in Chat or Computer mode within this project to build persistent execution history."
+          title="No history yet"
+          body="Run a task in Chat or Computer mode to see saved history here."
         />
       ) : (
         <div className="history-list">
@@ -1155,8 +1134,7 @@ function MemoryPage() {
                   <strong>{item.description}</strong>
                   <small>
                     {item.modelUsed}
-                    {item.createdAt ? ` · ${item.createdAt}` : ""}
-                    {item.raw.project_id ? ` · Project: ${String(item.raw.project_id)}` : ""}
+                    {item.createdAt ? ` · ${new Date(item.createdAt).toLocaleString()}` : ""}
                   </small>
                 </span>
                 <span className="history-confidence">
@@ -1201,6 +1179,7 @@ function formatPercent(value: unknown) {
 
 function SettingsPage() {
   const { demoMode } = useBackend();
+  const { user: account, logout } = useAuth();
   const [config, setConfig] = useState<JsonRecord>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1217,28 +1196,51 @@ function SettingsPage() {
   const envEntries = Object.entries(asRecord(environment));
   return <div className="page-stack">
     <DemoBanner />
-    <PageHeading eyebrow="SYSTEM CONTROL" title="Settings" subtitle="Inspect configuration, environment status, thresholds, tools, and the model registry." right={<button className="secondary-button" onClick={() => setReload((value) => value + 1)}><RefreshCw size={14} /> Refresh</button>} />
+    <PageHeading title="Settings" subtitle="Manage your account and workspace preferences." right={<button className="secondary-button" onClick={() => setReload((value) => value + 1)}><RefreshCw size={14} /> Refresh</button>} />
     {error && <ErrorBanner message={error} onRetry={() => setReload((value) => value + 1)} />}
-    <div className="settings-note"><ShieldCheck size={17} /><span><strong>Secrets are protected.</strong> Key values are never rendered. The documented backend exposes `GET /config` only, so configuration below is read-only until an update endpoint is available.</span><span className="read-only-tag">READ ONLY</span></div>
-    {loading ? <div className="loading-panel"><LoaderCircle className="spin" size={20} /> Loading configuration…</div> : <div className="settings-grid">
-      <section className="settings-card"><div className="settings-card-head"><span className="settings-icon blue"><Zap size={17} /></span><div><h2>Active mode</h2><p>From the server environment · change it in .env and restart the backend</p></div></div>
+    <div className="settings-grid">
+      <section className="settings-card">
+        <div className="settings-card-head">
+          <span className="settings-icon mint"><ShieldCheck size={17} /></span>
+          <div><h2>Account</h2><p>Your signed-in profile</p></div>
+        </div>
         <div className="env-list">
-          <div className="env-row"><code>CHIRO_LLM_MODE</code><span className="read-only-tag">{asText(config.llm_mode, "unknown")}</span></div>
-          <div className="env-row"><code>Local (Ollama) allowed</code><span className={`env-status ${config.allow_ollama === false ? "unset" : "set"}`}><span />{config.allow_ollama === false ? "No" : "Yes"}</span></div>
-          <div className="env-row"><code>Cloud allowed</code><span className={`env-status ${config.allow_cloud === true ? "set" : "unset"}`}><span />{config.allow_cloud === true ? "Yes" : "No"}</span></div>
-          <div className="env-row"><code>Search provider</code><span className="read-only-tag">{asText(config.search_provider, "unset")}</span></div>
+          <div className="env-row"><span>Name</span><strong>{account?.full_name ?? "—"}</strong></div>
+          <div className="env-row"><span>Email</span><strong>{account?.email ?? "—"}</strong></div>
+          <div className="env-row"><span>Role</span><span className="read-only-tag">{account?.role ?? "user"}</span></div>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <button type="button" className="secondary-button" onClick={() => void logout()}><LogOut size={14} /> Sign out</button>
         </div>
       </section>
-      <section className="settings-card environment-card"><div className="settings-card-head"><span className="settings-icon mint"><ShieldCheck size={17} /></span><div><h2>Environment</h2><p>Configured status only · secret values hidden</p></div></div>
-        {envEntries.length ? <div className="env-list">{envEntries.map(([key, value]) => {
-          const item = asRecord(value); const configured = typeof value === "boolean" ? value : item.configured === true || item.set === true || (typeof value === "string" && !["not set", "unset", "missing", "not configured"].includes(value.toLowerCase()));
-          return <div className="env-row" key={key}><code>{key}</code><span className={`env-status ${configured ? "set" : "unset"}`}><span />{configured ? "Configured" : "Not set"}</span></div>;
-        })}</div> : <EmptyState icon={<ShieldCheck size={18} />} title="No environment status" body="The backend did not return environment-variable status." />}
+      <section className="settings-card">
+        <div className="settings-card-head"><span className="settings-icon blue"><Zap size={17} /></span><div><h2>Workspace defaults</h2><p>Current server capabilities</p></div></div>
+        {loading ? <div className="loading-panel"><LoaderCircle className="spin" size={18} /> Loading…</div> : (
+          <div className="env-list">
+            <div className="env-row"><span>Model mode</span><span className="read-only-tag">{asText(config.llm_mode, "local")}</span></div>
+            <div className="env-row"><span>Local models</span><span className={`env-status ${config.allow_ollama === false ? "unset" : "set"}`}><span />{config.allow_ollama === false ? "Off" : "Enabled"}</span></div>
+            <div className="env-row"><span>Cloud models</span><span className={`env-status ${config.allow_cloud === true ? "set" : "unset"}`}><span />{config.allow_cloud === true ? "Enabled" : "Off"}</span></div>
+            <div className="env-row"><span>Web search</span><span className="read-only-tag">{asText(config.search_provider, "none")}</span></div>
+          </div>
+        )}
       </section>
-      <section className="settings-card"><div className="settings-card-head"><span className="settings-icon lavender"><Gauge size={17} /></span><div><h2>Thresholds & policies</h2><p>Routing and quality gate configuration</p></div></div><ConfigTree value={thresholds} emptyText="No threshold information was returned." /></section>
-      <section className="settings-card"><div className="settings-card-head"><span className="settings-icon peach"><Zap size={17} /></span><div><h2>Registered tools</h2><p>Tools available to agent execution</p></div></div><ConfigTree value={tools} emptyText="No tools were returned by the backend." /></section>
-      <section className="settings-card"><div className="settings-card-head"><span className="settings-icon blue"><Boxes size={17} /></span><div><h2>Model registry</h2><p>Raw model definitions from configuration</p></div></div><ConfigTree value={registry} emptyText="No model registry configuration was returned." /></section>
-    </div>}
+    </div>
+    {!loading && (
+      <details className="settings-dev-details">
+        <summary>Developer details (read-only server configuration)</summary>
+        <div className="settings-grid">
+          {envEntries.length > 0 && <section className="settings-card environment-card"><div className="settings-card-head"><span className="settings-icon mint"><ShieldCheck size={17} /></span><div><h2>Environment</h2><p>Configured status only · secret values hidden</p></div></div>
+            <div className="env-list">{envEntries.map(([key, value]) => {
+              const item = asRecord(value); const configured = typeof value === "boolean" ? value : item.configured === true || item.set === true || (typeof value === "string" && !["not set", "unset", "missing", "not configured"].includes(value.toLowerCase()));
+              return <div className="env-row" key={key}><code>{key}</code><span className={`env-status ${configured ? "set" : "unset"}`}><span />{configured ? "Configured" : "Not set"}</span></div>;
+            })}</div>
+          </section>}
+          <section className="settings-card"><div className="settings-card-head"><span className="settings-icon lavender"><Gauge size={17} /></span><div><h2>Thresholds & policies</h2><p>Routing and quality gate configuration</p></div></div><ConfigTree value={thresholds} emptyText="No threshold information was returned." /></section>
+          <section className="settings-card"><div className="settings-card-head"><span className="settings-icon peach"><Zap size={17} /></span><div><h2>Registered tools</h2><p>Tools available to agent execution</p></div></div><ConfigTree value={tools} emptyText="No tools were returned by the backend." /></section>
+          <section className="settings-card"><div className="settings-card-head"><span className="settings-icon blue"><Boxes size={17} /></span><div><h2>Model registry</h2><p>Raw model definitions from configuration</p></div></div><ConfigTree value={registry} emptyText="No model registry configuration was returned." /></section>
+        </div>
+      </details>
+    )}
     {demoMode && <div className="settings-footnote"><Sparkles size={14} /> These are example statuses and configuration values, not readings from your backend.</div>}
   </div>;
 }
