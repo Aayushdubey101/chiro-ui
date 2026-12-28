@@ -85,8 +85,8 @@ export function McpApplyPanel({ document, onApplied }: { document: JsonRecord | 
     <label className="check mcp-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I trust these servers. Saving or connecting can start a program on this machine or contact the addresses in the configuration.</label>
     <div className="mcp-add-actions">
       <button className="secondary-button" disabled={busy !== null || !document} onClick={() => void validate()}>{busy === "validate" ? "Checking…" : "Validate"}</button>
-      <button className="secondary-button" disabled={busy !== null || !document || !confirmed} onClick={() => void apply(false)}>{busy === "save" ? "Saving…" : "Save"}</button>
-      <button className="primary-button" disabled={busy !== null || !document || !confirmed} onClick={() => void apply(true)}>{busy === "connect" ? "Connecting…" : "Save & connect"}</button>
+      <button className="secondary-button" disabled={busy !== null || !document || !confirmed || Boolean(servers?.some((s) => !s.valid))} onClick={() => void apply(false)}>{busy === "save" ? "Saving…" : "Save"}</button>
+      <button className="primary-button" disabled={busy !== null || !document || !confirmed || Boolean(servers?.some((s) => !s.valid))} onClick={() => void apply(true)}>{busy === "connect" ? "Connecting…" : "Save & connect"}</button>
     </div>
   </div>;
 }

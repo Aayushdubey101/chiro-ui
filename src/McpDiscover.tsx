@@ -6,6 +6,7 @@ import type { JsonRecord } from "./types";
 import { ErrorDetail } from "./RunPanels";
 import { IntegrationLogo } from "./integrationLogos";
 import { McpApplyPanel } from "./McpJson";
+import { useAuth } from "@/auth/AuthContext";
 
 const registryUrl = (item: McpCatalogItem) => (item.registry === "PyPI" ? `https://pypi.org/project/${item.package}/` : `https://www.npmjs.com/package/${item.package}`);
 const refsOf = (item: McpCatalogItem) => item.fields.map((f) => f.default).filter((d) => d.startsWith("${")).map((d) => d.slice(2, -1));
@@ -20,15 +21,22 @@ function StatusChip({ item }: { item: McpCatalogItem }) {
 }
 
 function IntegrationDialog({ item, onClose, onApplied }: { item: McpCatalogItem; onClose: () => void; onApplied: (servers: McpDocServer[]) => void }) {
+  const isAdmin = useAuth().user?.role === "admin";
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(item.fields.map((f) => [f.key, f.default])));
   const [document, setDocument] = useState<JsonRecord | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, [onClose]);
+  const missingRequiredPaths = item.fields.some((f) => f.key === "paths" && !(values[f.key] ?? "").trim());
   const build = async () => {
+    if (missingRequiredPaths) { setErrors(["Enter at least one allowed directory path before creating configuration."]); return; }
     setBusy(true); setError(null); setErrors([]); setDocument(null);
-    try { setDocument(await buildCatalogDocument(item.id, values)); }
+    // Normalize Windows backslashes to forward slashes so batch launchers don't reject safe paths.
+    const normalizedValues = Object.fromEntries(
+      Object.entries(values).map(([k, v]) => [k, k === "paths" ? v.replace(/\\/g, "/") : v]),
+    );
+    try { setDocument(await buildCatalogDocument(item.id, normalizedValues)); }
     catch (cause) { if (cause instanceof ApiError && cause.errors?.length) setErrors(cause.errors); else setError(cause); }
     finally { setBusy(false); }
   };
@@ -62,7 +70,10 @@ function IntegrationDialog({ item, onClose, onApplied }: { item: McpCatalogItem;
         </div>
         {errors.length > 0 && <div className="mcp-result bad" role="alert"><CircleAlert size={16} /><div><ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul></div></div>}
         {error !== null && <ErrorDetail error={error} />}
-        <div className="mcp-add-actions"><button className="secondary-button" disabled={busy} onClick={() => void build()}>{busy ? "Building…" : "Create configuration"}</button></div>
+        {!isAdmin && item.transport === "stdio" && (
+          <div className="mcp-result bad" role="note"><CircleAlert size={16} /><div><strong>Admin required for local commands.</strong><p>Local (stdio) integrations can only be saved by an administrator. Ask an admin to enable it or connect a remote HTTP server instead.</p></div></div>
+        )}
+        <div className="mcp-add-actions"><button className="secondary-button" disabled={busy || missingRequiredPaths} onClick={() => void build()}>{busy ? "Building…" : "Create configuration"}</button></div>
         {document && <McpApplyPanel document={document} onApplied={(servers) => { onApplied(servers); }} />}
       </div>
     </div>

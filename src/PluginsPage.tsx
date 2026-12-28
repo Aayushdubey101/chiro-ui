@@ -132,9 +132,9 @@ function AddServerPanel({ onClose, onSaved }: { onClose: () => void; onSaved: (i
       <label className="check mcp-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} data-testid="mcp-confirm" /> I trust this server. I understand that testing or connecting can start a program on this machine or contact the address above.</label>
       <div className="mcp-add-actions">
         <button className="secondary-button" onClick={() => void doValidate()} disabled={busy !== null}>{busy === "validate" ? "Checking…" : "Validate"}</button>
-        <button className="secondary-button" onClick={() => void doTest()} disabled={busy !== null || !confirmed}>{busy === "test" ? "Testing…" : "Test connection"}</button>
-        <button className="secondary-button" onClick={() => void doSave(false)} disabled={busy !== null || !confirmed}>{busy === "save" ? "Saving…" : "Save"}</button>
-        <button className="primary-button" onClick={() => void doSave(true)} disabled={busy !== null || !confirmed}>Save and connect</button>
+        <button className="secondary-button" onClick={() => void doTest()} disabled={busy !== null || !confirmed || (validation !== null && !validation.valid)}>{busy === "test" ? "Testing…" : "Test connection"}</button>
+        <button className="secondary-button" onClick={() => void doSave(false)} disabled={busy !== null || !confirmed || (validation !== null && !validation.valid)}>{busy === "save" ? "Saving…" : "Save"}</button>
+        <button className="primary-button" onClick={() => void doSave(true)} disabled={busy !== null || !confirmed || (validation !== null && !validation.valid)}>Save and connect</button>
       </div>
     </div>
   </section>;
