@@ -996,3 +996,82 @@ export async function deployN8nWorkflow(workflow: { name: string; nodes: unknown
 export async function deleteN8nWorkflow(id: string): Promise<void> {
   await sendJson(`/api/integrations/n8n/workflows/${encodeURIComponent(id)}`, { method: "DELETE" }, "Could not delete the workflow.");
 }
+
+// ---- PostgreSQL-backed personal memory & user settings ----------------------------------
+
+export type MemoryScope = "all" | "chat" | "computer" | "coder" | "research" | "automations";
+
+export interface MemoryFact {
+  id: string;
+  text: string;
+  scope: MemoryScope;
+  created_at: string;
+}
+
+export interface AgentScopeSetting {
+  enabled: boolean;
+  prompt: string;
+}
+
+export interface MemoryProfileResponse {
+  about_role: string;
+  preferred_tone: string;
+  system_prompt: string;
+  memory_enabled: boolean;
+  facts: MemoryFact[];
+  agent_scopes: Record<Exclude<MemoryScope, "all">, AgentScopeSetting>;
+  storage: string;
+  updated_at: string | null;
+}
+
+export interface UserSettingsData {
+  theme: "light" | "system";
+  language: string;
+  default_mode: "local_only" | "hybrid" | "cloud";
+  default_strategy: "sequential" | "parallel";
+  enter_to_send: boolean;
+  stream_responses: boolean;
+  web_search_default: boolean;
+  show_citations: boolean;
+  auto_save_memory: boolean;
+}
+
+export interface UserSettingsResponse {
+  settings: UserSettingsData;
+  storage: string;
+  updated_at: string | null;
+}
+
+export async function loadMemoryProfile(signal?: AbortSignal): Promise<MemoryProfileResponse> {
+  return (await readJson("/api/preferences/memory", signal)) as MemoryProfileResponse;
+}
+
+export async function saveMemoryProfile(payload: {
+  about_role: string;
+  preferred_tone: string;
+  system_prompt: string;
+  memory_enabled: boolean;
+  agent_scopes: Record<string, AgentScopeSetting>;
+}): Promise<MemoryProfileResponse> {
+  return (await sendJson("/api/preferences/memory", jsonInit("PUT", payload), "Could not save memory profile.")) as unknown as MemoryProfileResponse;
+}
+
+export async function addMemoryFact(text: string, scope: MemoryScope): Promise<MemoryProfileResponse> {
+  return (await sendJson("/api/preferences/memory/facts", jsonInit("POST", { text, scope }), "Could not save memory.")) as unknown as MemoryProfileResponse;
+}
+
+export async function deleteMemoryFact(factId: string): Promise<MemoryProfileResponse> {
+  return (await sendJson(`/api/preferences/memory/facts/${encodeURIComponent(factId)}`, { method: "DELETE" }, "Could not delete memory.")) as unknown as MemoryProfileResponse;
+}
+
+export async function clearMemoryProfile(): Promise<MemoryProfileResponse> {
+  return (await sendJson("/api/preferences/memory", { method: "DELETE" }, "Could not clear memory.")) as unknown as MemoryProfileResponse;
+}
+
+export async function loadUserSettings(signal?: AbortSignal): Promise<UserSettingsResponse> {
+  return (await readJson("/api/preferences/settings", signal)) as unknown as UserSettingsResponse;
+}
+
+export async function saveUserSettings(settings: UserSettingsData): Promise<UserSettingsResponse> {
+  return (await sendJson("/api/preferences/settings", jsonInit("PUT", settings), "Could not save settings.")) as unknown as UserSettingsResponse;
+}
