@@ -53,21 +53,28 @@ const ACCOUNT_TIMEOUT_MS = 8000;
 
 type AccountCheck = { user: AccountUser | null; error: string | null };
 
-/** 401 = signed out (not an error). Timeouts, network failures and 5xx are reported so the UI can offer a retry. */
+let inflightAccountCheck: Promise<AccountCheck> | null = null;
+
+/** 401 = signed out (not an error). Deduplicated so React StrictMode never fires two /api/auth/account calls. */
 async function checkAccount(): Promise<AccountCheck> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), ACCOUNT_TIMEOUT_MS);
-  try {
-    const response = await fetch("/api/auth/account", { signal: controller.signal });
-    if (response.ok) return { user: (await response.json()) as AccountUser, error: null };
-    if (response.status >= 500) return { user: null, error: "The account service is unavailable. Check that the backend and its database are running, then retry." };
-    return { user: null, error: null };
-  } catch (e) {
-    const timedOut = e instanceof DOMException && e.name === "AbortError";
-    return { user: null, error: timedOut ? "The account service did not respond in time. Retry in a moment." : "Could not reach the server. Check your connection and retry." };
-  } finally {
-    window.clearTimeout(timer);
-  }
+  if (inflightAccountCheck) return inflightAccountCheck;
+  inflightAccountCheck = (async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), ACCOUNT_TIMEOUT_MS);
+    try {
+      const response = await fetch("/api/auth/account", { signal: controller.signal });
+      if (response.ok) return { user: (await response.json()) as AccountUser, error: null };
+      if (response.status >= 500) return { user: null, error: "The account service is unavailable. Check that the backend and its database are running, then retry." };
+      return { user: null, error: null };
+    } catch (e) {
+      const timedOut = e instanceof DOMException && e.name === "AbortError";
+      return { user: null, error: timedOut ? "The account service did not respond in time. Retry in a moment." : "Could not reach the server. Check your connection and retry." };
+    } finally {
+      window.clearTimeout(timer);
+      window.setTimeout(() => { inflightAccountCheck = null; }, 50);
+    }
+  })();
+  return inflightAccountCheck;
 }
 
 async function fetchAccount(): Promise<AccountUser | null> {
