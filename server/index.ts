@@ -1,7 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { createServer as createViteServer } from "vite";
-import http from "node:http";
-import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,66 +15,8 @@ const isProduction = process.env.NODE_ENV === "production";
 
 app.disable("x-powered-by");
 
-// Same-origin reverse proxy to the self-hosted n8n (started with N8N_PATH=/n8n/). Same origin is what lets n8n's
-// X-Frame-Options: SAMEORIGIN allow the editor inside Chiro. n8n serves from / and only bakes /n8n/ into its HTML, so the prefix is stripped.
-const n8nUpstream = new URL(process.env.N8N_UPSTREAM ?? "http://127.0.0.1:5678");
-const n8nPrefix = "/n8n";
-// n8n runs unmodified. The backend gives every CHIRO user a private n8n account (members only see their own project; CHIRO
-// administrators get the n8n owner) and hands out its session token, which is injected here as n8n's auth cookie. The
-// browser never holds n8n credentials and nobody sees an n8n login page. Tokens are cached briefly per CHIRO cookie.
-type EditorSession = { token: string } | { status: number; error: string };
-const editorSessions = new Map<string, { token: string; until: number }>();
-async function n8nEditorSession(cookie: string | undefined): Promise<EditorSession> {
-  if (!cookie?.includes("chiro_session=")) return { status: 401, error: "Sign in to CHIRO to use automations." };
-  const hit = editorSessions.get(cookie);
-  if (hit && hit.until > Date.now()) return { token: hit.token };
-  try {
-    // The first call creates the user's n8n account, which takes a few seconds.
-    const r = await fetch(`${apiBase}/integrations/n8n/editor-session`, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(30_000) });
-    const body = (await r.json().catch(() => ({}))) as { token?: string; detail?: { message?: string } };
-    if (!r.ok || !body.token) return { status: r.status === 401 ? 401 : 502, error: body.detail?.message ?? "The automation editor is unavailable right now." };
-    if (editorSessions.size > 1000) editorSessions.clear(); // ponytail: crude bound; an LRU if many sessions are live at once
-    editorSessions.set(cookie, { token: body.token, until: Date.now() + 5 * 60_000 });
-    return { token: body.token };
-  } catch {
-    return { status: 502, error: "The automation editor is unavailable right now." };
-  }
-}
-// CHIRO's own cookies never reach n8n, and any n8n-auth the browser sends is replaced by the caller's own.
-const n8nCookies = (cookie: string | undefined, token: string) =>
-  [...(cookie ?? "").split(/;s*/).filter((c) => c && !/^(chiro_(session|csrf)|n8n-auth)=/.test(c)), `n8n-auth=${token}`].join("; ");
-// The n8n account is managed by CHIRO: signing in/out or changing its email, password or MFA from the editor would break it.
-function n8nAccountChange(method: string, url: string): boolean {
-  const p = url.split("?")[0];
-  return method !== "GET" && (p === "/rest/login" || p === "/rest/me" || p.startsWith("/rest/me/password") || p.startsWith("/rest/mfa"));
-}
-app.use(n8nPrefix, async (req, res) => {
-  const session = await n8nEditorSession(req.headers.cookie);
-  if (!("token" in session)) {
-    if (session.status === 401 && (req.headers.accept ?? "").includes("text/html")) {
-      res.status(401).type("html").send(
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign in required — CHIRO</title></head><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f4f5f7;color:#111827"><div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:28px 32px;max-width:380px;text-align:center"><h1 style="margin:0 0 8px;font-size:18px">Sign in to CHIRO</h1><p style="margin:0 0 20px;color:#4b5563;font-size:14px">${session.error}</p><a href="/login?next=%2Fautomations" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:500">Go to sign in</a></div></body></html>`,
-      );
-      return;
-    }
-    res.status(session.status).type("text/plain").send(session.error);
-    return;
-  }
-  if (req.url.split("?")[0] === "/rest/logout") { res.json({ data: { loggedOut: true } }); return; }
-  if (n8nAccountChange(req.method, req.url)) { res.status(403).json({ message: "This account is managed by CHIRO." }); return; }
-  const upstream = http.request({
-    host: n8nUpstream.hostname, port: n8nUpstream.port, method: req.method, path: req.url,
-    headers: { ...req.headers, cookie: n8nCookies(req.headers.cookie, session.token), "x-forwarded-host": req.headers.host ?? "", "x-forwarded-proto": "http" },
-  }, (up) => {
-    // n8n refreshes its auth cookie now and then; the browser must never receive it.
-    const setCookie = up.headers["set-cookie"]?.filter((c) => !c.startsWith("n8n-auth="));
-    res.writeHead(up.statusCode ?? 502, { ...up.headers, "set-cookie": setCookie ?? [] });
-    up.pipe(res);
-  });
-  upstream.on("error", () => { if (!res.headersSent) res.status(502).type("text/plain").send("n8n is not reachable. It starts together with the CHIRO backend."); else res.destroy(); });
-  req.pipe(upstream);
-});
-app.use(express.json({ limit: "256kb" }));
+// Native CHIRO Automation Studio replaces the external n8n iframe/reverse proxy.
+app.use(express.json({ limit: "512kb" }));
 
 app.get("/api/health", async (_req, res) => {
   const controller = new AbortController();
@@ -291,19 +231,23 @@ app.post("/api/workspace/dir", (req, res, next) => void proxyRequest(req, res, n
 app.get("/api/system/health", (req, res, next) => void proxyRequest(req, res, next, "/system/health", "GET"));
 app.get("/api/system/health/checks", (req, res, next) => void proxyRequest(req, res, next, "/system/health/checks", "GET"));
 app.get("/api/system/health/check/:id", (req, res, next) => void proxyRequest(req, res, next, `/system/health/check/${encodeURIComponent(req.params.id)}`, "GET"));
-app.get("/api/integrations/n8n/status", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/status", "GET"));
-app.get("/api/integrations/n8n/workflows", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/workflows", "GET"));
-app.get("/api/integrations/n8n/audit", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/audit", "GET"));
-app.get("/api/integrations/n8n/executions", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/executions", "GET"));
-app.get("/api/integrations/n8n/workflows/:id", (req, res, next) => void proxyRequest(req, res, next, `/integrations/n8n/workflows/${encodeURIComponent(req.params.id)}`, "GET"));
-app.get("/api/integrations/n8n/workflows/:id/executions", (req, res, next) => void proxyRequest(req, res, next, `/integrations/n8n/workflows/${encodeURIComponent(req.params.id)}/executions`, "GET"));
-app.post("/api/integrations/n8n/workflows/:id/activate", (req, res, next) => void proxyRequest(req, res, next, `/integrations/n8n/workflows/${encodeURIComponent(req.params.id)}/activate`, "POST"));
-app.post("/api/integrations/n8n/workflows/:id/deactivate", (req, res, next) => void proxyRequest(req, res, next, `/integrations/n8n/workflows/${encodeURIComponent(req.params.id)}/deactivate`, "POST"));
-app.post("/api/integrations/n8n/trigger", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/trigger", "POST"));
-// Workflows are created, owned and deleted through the backend (it holds the n8n API key and records who owns what).
-app.post("/api/integrations/n8n/workflows", (req, res, next) => void proxyRequest(req, res, next, "/integrations/n8n/workflows", "POST"));
-app.delete("/api/integrations/n8n/workflows/:id", (req, res, next) => void proxyRequest(req, res, next, `/integrations/n8n/workflows/${encodeURIComponent(req.params.id)}`, "DELETE"));
-app.post("/api/integrations/n8n/workflows/:id/claim", (req, res, next) => void proxyRequest(req, res, next, `/integrations/n8n/workflows/${encodeURIComponent(req.params.id)}/claim`, "POST"));
+app.get("/api/automation-studio/catalog", (req, res, next) => void proxyRequest(req, res, next, "/automation-studio/catalog", "GET"));
+app.post("/api/automation-studio/generate", (req, res, next) => void proxyRequest(req, res, next, "/automation-studio/generate", "POST"));
+app.get("/api/automation-studio/workflows", (req, res, next) => void proxyRequest(req, res, next, "/automation-studio/workflows", "GET"));
+app.post("/api/automation-studio/workflows", (req, res, next) => void proxyRequest(req, res, next, "/automation-studio/workflows", "POST"));
+app.get("/api/automation-studio/workflows/:id", (req, res, next) => void proxyRequest(req, res, next, `/automation-studio/workflows/${encodeURIComponent(req.params.id)}`, "GET"));
+app.put("/api/automation-studio/workflows/:id", (req, res, next) => void proxyRequest(req, res, next, `/automation-studio/workflows/${encodeURIComponent(req.params.id)}`, "PUT"));
+app.delete("/api/automation-studio/workflows/:id", (req, res, next) => void proxyRequest(req, res, next, `/automation-studio/workflows/${encodeURIComponent(req.params.id)}`, "DELETE"));
+app.post("/api/automation-studio/workflows/:id/run", (req, res, next) => void proxyRequest(req, res, next, `/automation-studio/workflows/${encodeURIComponent(req.params.id)}/run`, "POST"));
+app.post("/api/automation-studio/test-node", (req, res, next) => void proxyRequest(req, res, next, "/automation-studio/test-node", "POST"));
+app.get("/api/automation-studio/runs", (req, res, next) => void proxyRequest(req, res, next, "/automation-studio/runs", "GET"));
+app.delete("/api/automation-studio/runs", (req, res, next) => void proxyRequest(req, res, next, "/automation-studio/runs", "DELETE"));
+app.delete("/api/automation-studio/runs/:id", (req, res, next) => void proxyRequest(req, res, next, `/automation-studio/runs/${encodeURIComponent(req.params.id)}`, "DELETE"));
+app.post("/api/automation-studio/runs/:id/decision", (req, res, next) => void proxyRequest(req, res, next, `/automation-studio/runs/${encodeURIComponent(req.params.id)}/decision`, "POST"));
+app.get("/api/automation-studio/credentials", (req, res, next) => void proxyRequest(req, res, next, "/automation-studio/credentials", "GET"));
+app.post("/api/automation-studio/credentials", (req, res, next) => void proxyRequest(req, res, next, "/automation-studio/credentials", "POST"));
+app.delete("/api/automation-studio/credentials/:id", (req, res, next) => void proxyRequest(req, res, next, `/automation-studio/credentials/${encodeURIComponent(req.params.id)}`, "DELETE"));
+app.post("/api/automation-studio/webhooks/:id/:token", (req, res, next) => void proxyRequest(req, res, next, `/automation-studio/webhooks/${encodeURIComponent(req.params.id)}/${encodeURIComponent(req.params.token)}`, "POST"));
 app.get("/api/preferences/memory", (req, res, next) => void proxyRequest(req, res, next, "/preferences/memory", "GET"));
 app.put("/api/preferences/memory", (req, res, next) => void proxyRequest(req, res, next, "/preferences/memory", "PUT"));
 app.delete("/api/preferences/memory", (req, res, next) => void proxyRequest(req, res, next, "/preferences/memory", "DELETE"));
@@ -329,25 +273,7 @@ if (isProduction) {
 }
 
 const host = process.env.HOST ?? "127.0.0.1";
-const server = app.listen(port, host, () => {
+app.listen(port, host, () => {
   console.log(`Chiro workspace listening on http://${host}:${port}`);
   console.log(`FastAPI upstream: ${apiBase}`);
-});
-
-// n8n's editor push channel is a WebSocket under /n8n/rest/push; tunnel the upgrade as raw TCP.
-server.on("upgrade", (req, socket, head) => {
-  if (!req.url?.startsWith(`${n8nPrefix}/`)) return;
-  socket.on("error", () => socket.destroy());
-  void n8nEditorSession(req.headers.cookie).then((session) => {
-    if (!("token" in session)) { socket.destroy(); return; }
-    const upstream = net.connect(Number(n8nUpstream.port), n8nUpstream.hostname, () => {
-      const upstreamPath = req.url!.slice(n8nPrefix.length);
-      const lines = Object.entries({ ...req.headers, cookie: n8nCookies(req.headers.cookie, session.token) }).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`);
-      upstream.write([`${req.method} ${upstreamPath} HTTP/1.1`, ...lines, "", ""].join("\r\n"));
-      upstream.write(head);
-      socket.pipe(upstream).pipe(socket);
-    });
-    upstream.on("error", () => socket.destroy());
-    socket.on("close", () => upstream.destroy());
-  });
 });

@@ -1075,3 +1075,226 @@ export async function loadUserSettings(signal?: AbortSignal): Promise<UserSettin
 export async function saveUserSettings(settings: UserSettingsData): Promise<UserSettingsResponse> {
   return (await sendJson("/api/preferences/settings", jsonInit("PUT", settings), "Could not save settings.")) as unknown as UserSettingsResponse;
 }
+
+// ---- Native CHIRO Automation Studio ----------------------------------------------------
+
+export interface StudioNodeCatalogItem {
+  type: string;
+  category: string;
+  label: string;
+  description: string;
+  color: string;
+  outputs?: string[];
+  defaults: Record<string, unknown>;
+}
+
+export interface StudioNode {
+  id: string;
+  type: string;
+  label: string;
+  x: number;
+  y: number;
+  config: Record<string, unknown>;
+  retries?: number;
+  timeout_seconds?: number;
+}
+
+export interface StudioEdge {
+  id: string;
+  source: string;
+  target: string;
+  source_handle?: string;
+}
+
+export interface StudioTemplate {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  trigger_type: "manual" | "schedule" | "webhook";
+  trigger_config: Record<string, unknown>;
+  nodes: StudioNode[];
+  edges: StudioEdge[];
+}
+
+export interface StudioWorkflow {
+  id: string;
+  name: string;
+  description: string;
+  active: boolean;
+  trigger_type: "manual" | "schedule" | "webhook";
+  trigger_config: Record<string, unknown>;
+  webhook_token: string | null;
+  nodes: StudioNode[];
+  edges: StudioEdge[];
+  pinned_data: Record<string, unknown>;
+  version: number;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  last_status: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface StudioNodeLog {
+  node_id: string;
+  node_type: string;
+  label: string;
+  status: string;
+  attempts: number;
+  duration_ms: number;
+  output: unknown;
+  error: string | null;
+}
+
+export interface StudioRun {
+  id: string;
+  workflow_id: string | null;
+  workflow_name: string;
+  workflow_description?: string;
+  workflow_deleted?: boolean;
+  snapshot?: {
+    name?: string;
+    description?: string;
+    nodes?: StudioNode[];
+    edges?: StudioEdge[];
+    pinned_data?: Record<string, unknown>;
+  };
+  status: string;
+  trigger_source: string;
+  dry_run: boolean;
+  input: Record<string, unknown>;
+  output: Record<string, unknown>;
+  node_logs: StudioNodeLog[];
+  error_message: string | null;
+  duration_ms: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface StudioCredential {
+  id: string;
+  name: string;
+  provider: "smtp" | "whatsapp" | "telegram" | "slack" | "discord" | "http_bearer" | "api_key";
+  config: Record<string, unknown>;
+  has_secret: boolean;
+  updated_at: string | null;
+}
+
+export interface StudioAppPreset {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  color: string;
+  node: {
+    type: string;
+    label: string;
+    config: Record<string, unknown>;
+  };
+}
+
+export async function loadStudioCatalog(signal?: AbortSignal): Promise<{ nodes: StudioNodeCatalogItem[]; templates: StudioTemplate[]; presets: StudioAppPreset[] }> {
+  return (await readJson("/api/automation-studio/catalog", signal)) as unknown as { nodes: StudioNodeCatalogItem[]; templates: StudioTemplate[]; presets: StudioAppPreset[] };
+}
+
+export async function generateStudioWorkflow(prompt: string): Promise<{
+  name: string;
+  description: string;
+  nodes: StudioNode[];
+  edges: StudioEdge[];
+  source: string;
+  model?: string;
+}> {
+  return (await sendJson("/api/automation-studio/generate", jsonInit("POST", { prompt }), "Could not generate workflow.")) as unknown as {
+    name: string;
+    description: string;
+    nodes: StudioNode[];
+    edges: StudioEdge[];
+    source: string;
+    model?: string;
+  };
+}
+
+export async function loadStudioWorkflows(signal?: AbortSignal): Promise<StudioWorkflow[]> {
+  const data = asRecord(await readJson("/api/automation-studio/workflows", signal));
+  return (data.workflows ?? []) as unknown as StudioWorkflow[];
+}
+
+export async function createStudioWorkflow(payload: {
+  name: string;
+  description?: string;
+  trigger_type: "manual" | "schedule" | "webhook";
+  trigger_config?: Record<string, unknown>;
+  nodes: StudioNode[];
+  edges: StudioEdge[];
+  pinned_data?: Record<string, unknown>;
+  active?: boolean;
+}): Promise<StudioWorkflow> {
+  return (await sendJson("/api/automation-studio/workflows", jsonInit("POST", payload), "Could not create workflow.")) as unknown as StudioWorkflow;
+}
+
+export async function updateStudioWorkflow(
+  id: string,
+  payload: Partial<{
+    name: string;
+    description: string;
+    trigger_type: "manual" | "schedule" | "webhook";
+    trigger_config: Record<string, unknown>;
+    nodes: StudioNode[];
+    edges: StudioEdge[];
+    pinned_data: Record<string, unknown>;
+    active: boolean;
+  }>,
+): Promise<StudioWorkflow> {
+  return (await sendJson(`/api/automation-studio/workflows/${encodeURIComponent(id)}`, jsonInit("PUT", payload), "Could not update workflow.")) as unknown as StudioWorkflow;
+}
+
+export async function deleteStudioWorkflow(id: string): Promise<void> {
+  await sendJson(`/api/automation-studio/workflows/${encodeURIComponent(id)}`, { method: "DELETE" }, "Could not delete workflow.");
+}
+
+export async function runStudioWorkflow(id: string, input: Record<string, unknown> = {}, dryRun = false): Promise<StudioRun> {
+  return (await sendJson(`/api/automation-studio/workflows/${encodeURIComponent(id)}/run`, jsonInit("POST", { input, dry_run: dryRun }), "Could not run workflow.")) as unknown as StudioRun;
+}
+
+export async function testStudioNode(node: StudioNode, input: Record<string, unknown> = {}, dryRun = true): Promise<{ status: string; duration_ms: number; output?: unknown; error?: string }> {
+  return (await sendJson("/api/automation-studio/test-node", jsonInit("POST", { node, input, dry_run: dryRun }), "Node test failed.")) as unknown as { status: string; duration_ms: number; output?: unknown; error?: string };
+}
+
+export async function loadStudioRuns(limit = 40, signal?: AbortSignal): Promise<StudioRun[]> {
+  const data = asRecord(await readJson(`/api/automation-studio/runs?limit=${limit}`, signal));
+  return (data.runs ?? []) as unknown as StudioRun[];
+}
+
+export async function decideStudioRun(runId: string, decision: "approve" | "reject"): Promise<StudioRun> {
+  return (await sendJson(`/api/automation-studio/runs/${encodeURIComponent(runId)}/decision`, jsonInit("POST", { decision }), "Could not record decision.")) as unknown as StudioRun;
+}
+
+export async function deleteStudioRun(runId: string, cascade = false): Promise<void> {
+  const qs = cascade ? "?cascade=true" : "";
+  await sendJson(`/api/automation-studio/runs/${encodeURIComponent(runId)}${qs}`, { method: "DELETE" }, "Could not delete history entry.");
+}
+
+export async function clearStudioHistory(): Promise<{ cleared: number }> {
+  return (await sendJson("/api/automation-studio/runs", { method: "DELETE" }, "Could not clear history.")) as unknown as { cleared: number };
+}
+
+export async function loadStudioCredentials(signal?: AbortSignal): Promise<StudioCredential[]> {
+  const data = asRecord(await readJson("/api/automation-studio/credentials", signal));
+  return (data.credentials ?? []) as unknown as StudioCredential[];
+}
+
+export async function createStudioCredential(payload: {
+  name: string;
+  provider: StudioCredential["provider"];
+  config: Record<string, unknown>;
+  secret: string;
+}): Promise<StudioCredential> {
+  return (await sendJson("/api/automation-studio/credentials", jsonInit("POST", payload), "Could not save credential.")) as unknown as StudioCredential;
+}
+
+export async function deleteStudioCredential(id: string): Promise<void> {
+  await sendJson(`/api/automation-studio/credentials/${encodeURIComponent(id)}`, { method: "DELETE" }, "Could not delete credential.");
+}
+
